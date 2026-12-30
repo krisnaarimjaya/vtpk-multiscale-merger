@@ -9,6 +9,7 @@ import sys
 from .mbtiles_store import MasterMBTilesStore
 from .pipeline import build_web_bundle, ingest_vtpks
 from .pmtiles_writer import export_mbtiles_to_pmtiles
+from .vtpk_writer import export_mbtiles_to_vtpk
 
 
 def _cmd_ingest(args: argparse.Namespace) -> int:
@@ -44,6 +45,30 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_export_vtpk(args: argparse.Namespace) -> int:
+    assets_dir = args.assets_dir
+    style_path = os.path.join(assets_dir, "style.json") if assets_dir else None
+    sprites_dir = os.path.join(assets_dir, "sprites") if assets_dir else None
+    fonts_dir = os.path.join(assets_dir, "fonts") if assets_dir else None
+    stats = export_mbtiles_to_vtpk(
+        mbtiles_path=args.master,
+        vtpk_path=args.output,
+        style_path=style_path,
+        sprites_dir=sprites_dir,
+        fonts_dir=fonts_dir,
+        title=args.title,
+        max_zoom_limit=args.max_zoom,
+        progress_cb=lambda m: print(m, flush=True),
+    )
+    print(
+        f"\nEkspor Esri VTPK selesai: {args.output} "
+        f"({stats['vtpk_bytes'] / (1024 * 1024):.2f} MB, "
+        f"{stats['total_tiles']:,} tiles, {stats['total_bundles']:,} bundles, "
+        f"Z{stats['min_zoom']}-Z{stats['max_zoom']})."
+    )
+    return 0
+
+
 def _cmd_build(args: argparse.Namespace) -> int:
     build_web_bundle(
         inputs=args.inputs,
@@ -57,6 +82,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         aoi_override=args.aoi,
         skip_pmtiles=args.skip_pmtiles,
         overview_max_zoom=None if args.no_overview else args.overview_max_zoom,
+        export_vtpk=args.export_vtpk,
     )
     return 0
 
@@ -104,6 +130,7 @@ def main(argv=None) -> int:
     p_build.add_argument("--skip-pmtiles", action="store_true", help="Hanya ingest ke master MBTiles & merge assets tanpa ekspor PMTiles")
     p_build.add_argument("--overview-max-zoom", type=int, default=11, help="Max zoom untuk overview PMTiles anti-blank (default: 11)")
     p_build.add_argument("--no-overview", action="store_true", help="Jangan buat file *_overview.pmtiles terpisah")
+    p_build.add_argument("--export-vtpk", action="store_true", help="Juga ekspor hasil merge ke 1 file Esri .vtpk (siap upload ArcGIS Portal / Pro)")
     p_build.set_defaults(func=_cmd_build)
 
     # ingest
@@ -123,6 +150,15 @@ def main(argv=None) -> int:
     p_exp.add_argument("-o", "--output", required=True, help="Path file output .pmtiles")
     p_exp.add_argument("--max-zoom", type=int, default=None, help="Batasi zoom maksimum (mis. 11 untuk overview)")
     p_exp.set_defaults(func=_cmd_export)
+
+    # export-vtpk
+    p_evtpk = sub.add_parser("export-vtpk", help="Ekspor Master MBTiles + style/sprites/fonts ke 1 file Esri .vtpk (Compact Cache V2).")
+    p_evtpk.add_argument("-m", "--master", required=True, help="Path file master.mbtiles")
+    p_evtpk.add_argument("-o", "--output", required=True, help="Path file output .vtpk")
+    p_evtpk.add_argument("--assets-dir", default=None, help="Folder berisi style.json, sprites/, fonts/ hasil merge (opsional)")
+    p_evtpk.add_argument("--title", default=None, help="Judul item di metadata Esri VTPK (default: nama file output)")
+    p_evtpk.add_argument("--max-zoom", type=int, default=None, help="Batasi zoom maksimum (opsional)")
+    p_evtpk.set_defaults(func=_cmd_export_vtpk)
 
     # status
     p_st = sub.add_parser("status", help="Lihat status dan riwayat ingest Master MBTiles.")

@@ -24,6 +24,7 @@ from .preview_server import PREVIEW_SERVER
 from .vtpk_merger.mbtiles_store import MasterMBTilesStore
 from .vtpk_merger.pipeline import build_web_bundle
 from .vtpk_merger.pmtiles_writer import export_mbtiles_to_pmtiles
+from .vtpk_merger.vtpk_writer import export_mbtiles_to_vtpk
 
 
 def _load_mbtiles_to_qgis(mbtiles_path: str, layer_name: str) -> bool:
@@ -50,6 +51,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
     EXPORT_PMTILES = "EXPORT_PMTILES"
     EXPORT_OVERVIEW = "EXPORT_OVERVIEW"
     OVERVIEW_MAX_ZOOM = "OVERVIEW_MAX_ZOOM"
+    EXPORT_VTPK = "EXPORT_VTPK"
     WORKERS = "WORKERS"
     LOAD_TO_QGIS = "LOAD_TO_QGIS"
     OPEN_BROWSER = "OPEN_BROWSER"
@@ -165,6 +167,13 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
             )
         )
         self.addParameter(
+            QgsProcessingParameterBoolean(
+                self.EXPORT_VTPK,
+                "Export Merged Esri VTPK (.vtpk for ArcGIS Portal / ArcGIS Pro)",
+                defaultValue=False,
+            )
+        )
+        self.addParameter(
             QgsProcessingParameterNumber(
                 self.WORKERS,
                 "CPU Worker Threads",
@@ -208,6 +217,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
         export_pmtiles = self.parameterAsBool(parameters, self.EXPORT_PMTILES, context)
         export_overview = self.parameterAsBool(parameters, self.EXPORT_OVERVIEW, context)
         overview_max_z = self.parameterAsInt(parameters, self.OVERVIEW_MAX_ZOOM, context)
+        export_vtpk = self.parameterAsBool(parameters, self.EXPORT_VTPK, context)
         workers = self.parameterAsInt(parameters, self.WORKERS, context)
 
         self._load_to_qgis = self.parameterAsBool(parameters, self.LOAD_TO_QGIS, context)
@@ -226,6 +236,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
             aoi_override=aoi_override,
             skip_pmtiles=not export_pmtiles,
             overview_max_zoom=(overview_max_z if (export_pmtiles and export_overview) else None),
+            export_vtpk=export_vtpk,
             log_cb=lambda msg: feedback.pushInfo(msg),
             cancel_cb=lambda: feedback.isCanceled(),
         )
@@ -236,6 +247,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
             "MASTER_MBTILES_OUT": result.get("master_mbtiles") or "",
             "PMTILES_OUT": result.get("pmtiles_path") or "",
             "OVERVIEW_PMTILES_OUT": result.get("overview_pmtiles_path") or "",
+            "VTPK_OUT": result.get("vtpk_path") or "",
             "STYLE_OUT": result.get("style_path") or "",
         }
 
@@ -435,3 +447,104 @@ class VtpkStatusAlgorithm(QgsProcessingAlgorithm):
                 f"+{item['tiles_inserted']:,} baru, {item['tiles_merged']:,} merged | {item['ingested_at']}"
             )
         return {"TOTAL_TILES": count, "INGESTED_FILES": len(logs)}
+
+
+class VtpkExportVtpkAlgorithm(QgsProcessingAlgorithm):
+    MASTER_MBTILES = "MASTER_MBTILES"
+    ASSETS_DIR = "ASSETS_DIR"
+    OUTPUT_VTPK = "OUTPUT_VTPK"
+    TITLE = "TITLE"
+    MAX_ZOOM = "MAX_ZOOM"
+
+    def name(self) -> str:
+        return "export_vtpk"
+
+    def displayName(self) -> str:
+        return "Export Esri VTPK (.vtpk) from Master MBTiles"
+
+    def group(self) -> str:
+        return "VTPK Merger"
+
+    def groupId(self) -> str:
+        return "vtpk_merger_group"
+
+    def shortHelpString(self) -> str:
+        return (
+            "Mengekspor Master MBTiles (SQLite) beserta style.json, sprites, dan fonts hasil merge menjadi "
+            "1 file Esri Vector Tile Package (.vtpk, Compact Cache V2) yang siap diunggah ke ArcGIS Portal / ArcGIS Enterprise atau dibuka di ArcGIS Pro."
+        )
+
+    def createInstance(self):
+        return VtpkExportVtpkAlgorithm()
+
+    def initAlgorithm(self, config=None) -> None:
+        self.addParameter(
+            QgsProcessingParameterFile(
+                self.MASTER_MBTILES,
+                "Master MBTiles File",
+                behavior=QgsProcessingParameterFile.File,
+                fileFilter="MBTiles (*.mbtiles)",
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterFile(
+                self.ASSETS_DIR,
+                "Merged Output Folder containing style.json, sprites/, fonts/ (optional — auto-detected from output folder if empty)",
+                behavior=QgsProcessingParameterFile.Folder,
+                optional=True,
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterFileDestination(
+                self.OUTPUT_VTPK,
+                "Output Esri VTPK File (.vtpk)",
+                fileFilter="Esri Vector Tile Package (*.vtpk)",
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterString(
+                self.TITLE,
+                "Package Title in ArcGIS Metadata (optional)",
+                defaultValue="",
+                optional=True,
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterNumber(
+                self.MAX_ZOOM,
+                "Max Zoom Limit (-1 for all zooms)",
+                type=QgsProcessingParameterNumber.Integer,
+                defaultValue=-1,
+                minValue=-1,
+                maxValue=22,
+            )
+        )
+
+    def processAlgorithm(self, parameters: Dict[str, Any], context, feedback):
+        mbtiles = self.parameterAsString(parameters, self.MASTER_MBTILES, context).strip()
+        assets_dir = self.parameterAsString(parameters, self.ASSETS_DIR, context).strip() or None
+        out_vtpk = self.parameterAsString(parameters, self.OUTPUT_VTPK, context).strip()
+        title = self.parameterAsString(parameters, self.TITLE, context).strip() or None
+        max_z = self.parameterAsInt(parameters, self.MAX_ZOOM, context)
+
+        style_path = os.path.join(assets_dir, "style.json") if assets_dir else None
+        sprites_dir = os.path.join(assets_dir, "sprites") if assets_dir else None
+        fonts_dir = os.path.join(assets_dir, "fonts") if assets_dir else None
+
+        stats = export_mbtiles_to_vtpk(
+            mbtiles_path=mbtiles,
+            vtpk_path=out_vtpk,
+            style_path=style_path,
+            sprites_dir=sprites_dir,
+            fonts_dir=fonts_dir,
+            title=title,
+            max_zoom_limit=(None if max_z < 0 else max_z),
+            progress_cb=lambda m: feedback.pushInfo(m),
+        )
+        size_mb = stats["vtpk_bytes"] / (1024 * 1024)
+        feedback.pushInfo(
+            f"[DONE] Esri VTPK selesai: {out_vtpk} ({size_mb:.2f} MB, "
+            f"{stats['total_tiles']:,} tiles, {stats['total_bundles']:,} bundles, "
+            f"Z{stats['min_zoom']}-Z{stats['max_zoom']})"
+        )
+        return {self.OUTPUT_VTPK: out_vtpk}

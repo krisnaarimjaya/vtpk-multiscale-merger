@@ -10,6 +10,7 @@ from qgis.core import QgsProcessingProvider
 from .algorithms import (
     VtpkBuildAlgorithm,
     VtpkExportPmtilesAlgorithm,
+    VtpkExportVtpkAlgorithm,
     VtpkPreviewBrowserAlgorithm,
     VtpkStatusAlgorithm,
 )
@@ -34,5 +35,6 @@ class VtpkMergerProvider(QgsProcessingProvider):
     def loadAlgorithms(self) -> None:
         self.addAlgorithm(VtpkBuildAlgorithm())
         self.addAlgorithm(VtpkExportPmtilesAlgorithm())
+        self.addAlgorithm(VtpkExportVtpkAlgorithm())
         self.addAlgorithm(VtpkPreviewBrowserAlgorithm())
         self.addAlgorithm(VtpkStatusAlgorithm())

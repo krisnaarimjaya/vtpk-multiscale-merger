@@ -374,16 +374,18 @@ def merge_styles(
             if new_lyr.get("source"):
                 new_lyr["source"] = source_name
 
-            # Apply clean integer zoom boundaries so transitions are seamless & blank-free
-            if rule.style_minzoom is not None:
-                new_lyr["minzoom"] = rule.style_minzoom
-            else:
-                new_lyr.pop("minzoom", None)
+            # Apply clean integer zoom boundaries for scale-pyramid rules;
+            # preserve original layer minzoom/maxzoom for auto-detected generic VTPKs.
+            if not rule.preserve_layer_zooms:
+                if rule.style_minzoom is not None:
+                    new_lyr["minzoom"] = rule.style_minzoom
+                else:
+                    new_lyr.pop("minzoom", None)
 
-            if rule.style_maxzoom is not None:
-                new_lyr["maxzoom"] = rule.style_maxzoom
-            else:
-                new_lyr.pop("maxzoom", None)
+                if rule.style_maxzoom is not None:
+                    new_lyr["maxzoom"] = rule.style_maxzoom
+                else:
+                    new_lyr.pop("maxzoom", None)
 
             merged_layers.append(new_lyr)
 
@@ -440,6 +442,9 @@ def merge_styles(
                     and lyr_max == overview_max_zoom + 1
                     and out_lyr.get("type") in ("fill", "line")
                 ):
+                    meta_obj = dict(out_lyr.get("metadata") or {})
+                    meta_obj["vtpk_orig_maxzoom"] = lyr_max
+                    out_lyr["metadata"] = meta_obj
                     out_lyr.pop("maxzoom", None)
             routed_layers.append(out_lyr)
         final_layers = pinned_base_layers + routed_layers

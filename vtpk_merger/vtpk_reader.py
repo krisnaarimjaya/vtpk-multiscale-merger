@@ -60,6 +60,39 @@ def read_vtpk_bounds(vtpk_path: str) -> Optional[Tuple[float, float, float, floa
     return (min_lon, min_lat, max_lon, max_lat)
 
 
+def read_vtpk_lod_range(vtpk_path: str) -> Optional[Tuple[int, int]]:
+    """
+    Auto-detect the (min_zoom, max_zoom) of a VTPK directly from its archive.
+    Prefers actual non-empty .bundle zoom levels in p12/tile/L<zz>/, falling back
+    to minLOD/maxLOD in p12/root.json.
+    """
+    bundle_zooms = set()
+    root_min: Optional[int] = None
+    root_max: Optional[int] = None
+    try:
+        with zipfile.ZipFile(vtpk_path, "r") as zf:
+            for info in zf.infolist():
+                m = _BUNDLE_RE.match(info.filename)
+                if m and info.file_size > _BUNDLE_HEADER_SIZE + _BUNDLE_INDEX_BYTES:
+                    bundle_zooms.add(int(m.group(1)))
+            if "p12/root.json" in zf.namelist():
+                root = json.loads(zf.read("p12/root.json"))
+                if "minLOD" in root:
+                    root_min = int(root["minLOD"])
+                if "maxLOD" in root:
+                    root_max = int(root["maxLOD"])
+                elif "maxzoom" in root:
+                    root_max = int(root["maxzoom"])
+    except Exception:
+        return None
+
+    if bundle_zooms:
+        return (min(bundle_zooms), max(bundle_zooms))
+    if root_min is not None and root_max is not None:
+        return (root_min, root_max)
+    return None
+
+
 def list_target_bundles(vtpk_path: str, min_zoom: int, max_zoom: int) -> List[BundleRef]:
     """List all .bundle entries inside a VTPK whose zoom level falls within [min_zoom, max_zoom]."""
     refs: List[BundleRef] = []

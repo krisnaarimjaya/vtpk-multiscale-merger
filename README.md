@@ -1,8 +1,8 @@
-# VTPK Multi-Scale Merger v1.0.0 — QGIS Plugin & CLI
+# VTPK Multi-Scale Merger v1.1.0 — QGIS Plugin & CLI
 
-> **Merge Multi-Scale & Multi-Region Esri VTPK Packages Incrementally into Cloud-Optimized PMTiles v3 & MBTiles for MapLibre GL JS**
+> **Convert & Merge Multi-Scale / Multi-Region Esri VTPK Packages Incrementally into PMTiles v3, MBTiles, and Merged Esri VTPK (ArcGIS Portal / Pro)**
 >
-> *Plugin QGIS & CLI ringan (tanpa dependensi eksternal berat) untuk menggabungkan banyak Esri Vector Tile Package (`.vtpk`, Compact Cache V2) lintas skala (1000K–5K) dan lintas wilayah/provinsi secara bertahap menjadi satu paket vector tile siap web MapLibre GL JS.*
+> *Plugin QGIS & CLI ringan (tanpa dependensi eksternal berat) untuk mengonversi dan menggabungkan satu atau banyak Esri Vector Tile Package (`.vtpk`, Compact Cache V2) lintas skala dan lintas wilayah/provinsi secara bertahap menjadi paket web PMTiles v3 (MapLibre GL JS), Master MBTiles, maupun 1 file Esri `.vtpk` gabungan siap upload ke ArcGIS Portal.*
 
 ---
 
@@ -12,8 +12,9 @@
    - Reads `.bundle` grids (128×128 tiles) directly from `.vtpk` archives without extracting gigabytes of ZIP contents to disk.
    - Multi-CPU parallel bundle parsing & MVT merging (`ThreadPoolExecutor`) with O(1) in-memory collision detection and O(log N) primary-key lookups.
 
-2. **Seamless 2D Merging (Multi-Scale + Multi-Region)**:
-   - **Vertical (Multi-Scale Pyramid)**: Maps each scale cleanly to non-overlapping integer zooms (`1000K` Z0–Z8, `500K` Z9, `250K` Z10–Z11, `50K` Z12, `25K` Z13–Z14, `5K` Z15–Z16; customizable via JSON).
+2. **Seamless 2D Merging (Multi-Scale + Multi-Region) & Auto-Detect LOD**:
+   - **Auto-Detect LOD/Zoom**: Works out-of-the-box on **any Esri `.vtpk` worldwide** (even without scale naming conventions) by reading actual `.bundle` zoom levels & `p12/root.json` metadata while preserving original layer zoom bounds.
+   - **Vertical (Multi-Scale Pyramid)**: Maps named scales cleanly to non-overlapping integer zooms (`1000K` Z0–Z8, `500K` Z9, `250K` Z10–Z11, `50K` Z12, `25K` Z13–Z14, `5K` Z15–Z16; customizable via JSON).
    - **Horizontal (Provincial / AOI Borders)**: Pure-Python **MVT v2 Protobuf merger** combines colliding border tiles layer-by-layer and remaps feature tags without overwriting neighbor features or duplicating layer names.
 
 3. **Incremental Staging & Clean AOI Replacement (*Border Shadow Table*)**:
@@ -26,10 +27,14 @@
    - **Automatic Sprite Atlas Stitching (1x & @2x)** via Pillow + **Font Glyph `.pbf` Extraction**.
    - **3-Tier Anti-Blank Zoom Architecture**: Automatically exports a lightweight `*_overview.pmtiles` (`Z0–Z11`, no leaf directory) and wires `esri-base` (pinned Z6 GPU base), `esri-overview` (`Z0–Z11`), and `esri` (`Z12–Z16`) directly in `style.json` for smooth two-way `flyTo` transitions.
 
-5. **QGIS 3.28 – 3.44+ Processing Plugin & 1-Click MapLibre Browser Preview**:
-   - 4 Processing Toolbox algorithms:
-     - `Merge / Update VTPK to PMTiles & MBTiles`
+5. **Dual Export: Cloud-Optimized PMTiles v3 + Merged Esri `.vtpk` (ArcGIS Portal / Pro)**:
+   - Export to **PMTiles v3** (for MapLibre GL JS, static cloud hosting, Martin, TileServer GL) AND/OR back to a **single merged Esri `.vtpk`** (Compact Cache V2 with quadtree `tilemap/root.json`, single-source style, sprites, fonts, `esriinfo/` XML) ready for direct upload to **ArcGIS Portal / ArcGIS Enterprise** or **ArcGIS Pro**.
+
+6. **QGIS 3.28 – 3.44+ Processing Plugin & 1-Click MapLibre Browser Preview**:
+   - 5 Processing Toolbox algorithms:
+     - `Merge / Update VTPK to PMTiles & MBTiles` *(with optional `.vtpk` export)*
      - `Export PMTiles v3 from Master MBTiles`
+     - `Export Esri VTPK (.vtpk) from Master MBTiles`
      - `Preview Merged Output in Browser (MapLibre GL JS)`
      - `Inspect Master MBTiles Status & Ingest History`
    - Built-in **embedded HTTP Range-Request server** inside QGIS (auto-selects a free localhost port) to preview your merged output directly in Chrome/Edge with Esri orientation basemaps.
@@ -39,7 +44,7 @@
 ## Installation
 
 ### Option A — QGIS Plugin Manager / Install from ZIP (Recommended)
-1. Download `vtpk_merger_plugin-1.0.0.zip` from [GitHub Releases](https://github.com/krisnaarimjaya/vtpk-multiscale-merger/releases) (or build locally with `python scripts/build_zip.py`).
+1. Download `vtpk_merger_plugin-1.1.0.zip` from [GitHub Releases](https://github.com/krisnaarimjaya/vtpk-multiscale-merger/releases) (or build locally with `python scripts/build_zip.py`).
 2. In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP** → select the ZIP file → enable **VTPK Multi-Scale Merger**.
 3. Access from **Plugins → VTPK Multi-Scale Merger** or **Processing Toolbox → VTPK Multi-Scale Merger**.
 
@@ -47,6 +52,12 @@
 ```bat
 :: Full incremental build (ingest -> master MBTiles -> style/sprites/fonts -> PMTiles + Overview PMTiles)
 run_merger.bat build "path\to\vtpk_folder" -o output --name sulawesi
+
+:: Also export a single merged Esri .vtpk ready for ArcGIS Portal / ArcGIS Pro
+run_merger.bat build "path\to\vtpk_folder" -o output --name sulawesi --export-vtpk
+
+:: Standalone export from an existing Master MBTiles to Esri .vtpk
+run_merger.bat export-vtpk -m output\sulawesi_master.mbtiles -o output\sulawesi_merged.vtpk --assets-dir output
 
 :: Append new AOI batch later (already-ingested VTPKs are automatically skipped)
 run_merger.bat build "path\to\new_provinces" -o output --name sulawesi --master staging\sulawesi_master.mbtiles

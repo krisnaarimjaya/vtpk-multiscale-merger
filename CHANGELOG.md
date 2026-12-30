@@ -2,6 +2,17 @@
 
 All notable changes to **VTPK Multi-Scale Merger** will be documented in this file.
 
+## [1.1.0] - 2026-12-30
+
+### Added
+- **Auto-Detect LOD/Zoom for Any `.vtpk` (`vtpk_reader.py`, `config.py`, `pipeline.py`)**:
+  - Automatically detects `(min_zoom, max_zoom)` directly from actual `.bundle` levels (and `p12/root.json` fallback) when a `.vtpk` filename does not follow a scale naming pattern (e.g. `1000K`/`250K`/`5K`).
+  - Preserves original per-layer `minzoom`/`maxzoom` from source styles for generic/international VTPKs so single-VTPK conversion and multi-region merging work out-of-the-box worldwide.
+- **Pure-Python Esri `.vtpk` (Compact Cache V2) Exporter (`vtpk_writer.py`)**:
+  - Exports Master MBTiles + merged style, sprites (1x/@2x), and fonts back into a **single merged Esri `.vtpk`** archive ready for direct upload to **ArcGIS Portal / ArcGIS Enterprise** or opening in **ArcGIS Pro**.
+  - Generates standard 128×128 Compact Cache V2 `.bundle` files (`ZIP_STORED`, Zip64-capable), recursive quadtree `p12/tilemap/root.json`, single-source `p12/resources/styles/root.json`, `p12/root.json`, `p12/metadata.json`, `p12/resources/info/root.json`, `esriinfo/item.pkinfo`, and `esriinfo/iteminfo.xml`.
+  - Exposed in CLI (`build --export-vtpk` and `export-vtpk`) and QGIS Processing Toolbox (`Export Merged Esri VTPK` option + dedicated `Export Esri VTPK (.vtpk) from Master MBTiles` algorithm).
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

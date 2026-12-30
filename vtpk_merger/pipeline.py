@@ -17,6 +17,7 @@ import zipfile
 
 from .config import (
     ScaleRule,
+    build_auto_scale_rule,
     detect_aoi_from_filename,
     detect_scale_from_filename,
     discover_vtpk_files,
@@ -25,7 +26,8 @@ from .config import (
 from .mbtiles_store import MasterMBTilesStore
 from .pmtiles_writer import export_mbtiles_to_pmtiles
 from .style_merger import merge_fonts, merge_sprites, merge_styles
-from .vtpk_reader import BundleRef, extract_bundle_tiles, list_target_bundles, read_vtpk_bounds
+from .vtpk_reader import BundleRef, extract_bundle_tiles, list_target_bundles, read_vtpk_bounds, read_vtpk_lod_range
+from .vtpk_writer import export_mbtiles_to_vtpk
 
 LogCallback = Callable[[str], None]
 CancelCallback = Callable[[], bool]
@@ -57,8 +59,16 @@ def _resolve_vtpk_entries(
     for p in paths:
         rule = detect_scale_from_filename(p, scale_rules)
         if rule is None:
-            unmatched.append(p)
-            log_cb(f"[WARN] Skala tidak dikenali, dilewati: {os.path.basename(p)}")
+            lod_range = read_vtpk_lod_range(p)
+            if lod_range is not None:
+                rule = build_auto_scale_rule(lod_range[0], lod_range[1])
+                log_cb(
+                    f"[INFO] Auto-detect LOD dari metadata VTPK: {os.path.basename(p)} -> Z{rule.min_zoom}-Z{rule.max_zoom}"
+                )
+                matched.append((p, rule))
+            else:
+                unmatched.append(p)
+                log_cb(f"[WARN] Skala & LOD tidak dapat dideteksi, dilewati: {os.path.basename(p)}")
         else:
             matched.append((p, rule))
     # Process coarsest -> finest
@@ -208,6 +218,7 @@ def build_web_bundle(
     aoi_override: Optional[str] = None,
     skip_pmtiles: bool = False,
     overview_max_zoom: Optional[int] = 11,
+    export_vtpk: bool = False,
     log_cb: LogCallback = _default_log,
     cancel_cb: Optional[CancelCallback] = None,
 ) -> Dict:
@@ -216,6 +227,7 @@ def build_web_bundle(
     1. Ingest new VTPKs into master MBTiles (with MVT border merging & Border Shadow Table).
     2. Merge consolidated style.json (with dual-PMTiles + pinned Z6 GPU base), sprites, and fonts.
     3. Export master MBTiles -> `<output_dir>/<name>.pmtiles` and `<name>_overview.pmtiles`.
+    4. Optionally export merged Esri `<output_dir>/<name>.vtpk` (Compact Cache V2 for ArcGIS Portal / Pro).
     """
     os.makedirs(output_dir, exist_ok=True)
     mbtiles_path = master_mbtiles or os.path.join(output_dir, f"{name}_master.mbtiles")
@@ -223,6 +235,7 @@ def build_web_bundle(
     pmtiles_path = os.path.join(output_dir, pmtiles_filename)
     overview_filename = f"{name}_overview.pmtiles" if overview_max_zoom is not None else None
     overview_path = os.path.join(output_dir, overview_filename) if overview_filename else None
+    vtpk_out_path = os.path.join(output_dir, f"{name}.vtpk") if export_vtpk else None
 
     summary, entries = ingest_vtpks(
         inputs=inputs,
@@ -298,12 +311,34 @@ def build_web_bundle(
             f"({pmtiles_stats['unique_tile_contents']:,} unik) | {size_mb:.2f} MB"
         )
 
+    vtpk_stats = None
+    if export_vtpk and vtpk_out_path:
+        log_cb(f"[INFO] Mengekspor Esri VTPK (Compact Cache V2) -> {vtpk_out_path} ...")
+        vt0 = time.perf_counter()
+        vtpk_stats = export_mbtiles_to_vtpk(
+            mbtiles_path=mbtiles_path,
+            vtpk_path=vtpk_out_path,
+            style_path=style_path,
+            sprites_dir=os.path.join(output_dir, "sprites"),
+            fonts_dir=os.path.join(output_dir, "fonts"),
+            title=name,
+            progress_cb=log_cb,
+        )
+        vdt = time.perf_counter() - vt0
+        v_mb = vtpk_stats["vtpk_bytes"] / (1024 * 1024)
+        log_cb(
+            f"[DONE] Esri VTPK selesai dalam {vdt:.2f}s | {vtpk_stats['total_tiles']:,} tiles "
+            f"({vtpk_stats['total_bundles']:,} bundles, Z{vtpk_stats['min_zoom']}-Z{vtpk_stats['max_zoom']}) | {v_mb:.2f} MB"
+        )
+
     return {
         "master_mbtiles": mbtiles_path,
         "pmtiles_path": pmtiles_path if not skip_pmtiles else None,
         "overview_pmtiles_path": overview_path if not skip_pmtiles else None,
+        "vtpk_path": vtpk_out_path if export_vtpk else None,
         "style_path": style_path,
         "ingest": summary,
         "pmtiles": pmtiles_stats,
         "overview_pmtiles": overview_stats,
+        "vtpk": vtpk_stats,
     }

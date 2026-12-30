@@ -19,6 +19,7 @@ class ScaleRule:
     style_minzoom: Optional[float]
     style_maxzoom: Optional[float]
     order: int = 0  # Drawing/layer order from coarsest (0) to finest
+    preserve_layer_zooms: bool = False  # True for auto-detected generic VTPKs
 
 
 # Default best-practice non-overlapping integer zoom pyramid for RBI multi-scale VTPKs
@@ -58,6 +59,22 @@ def detect_scale_from_filename(path: str, rules: Optional[Dict[str, ScaleRule]] 
         return None
     scale_key = match.group(1).upper()
     return active_rules.get(scale_key)
+
+
+def build_auto_scale_rule(min_zoom: int, max_zoom: int) -> ScaleRule:
+    """
+    Create an automatic ScaleRule from a VTPK's actual LOD/zoom range
+    (used when the filename does not match a known scale rule, e.g. international/generic VTPKs).
+    """
+    return ScaleRule(
+        scale=f"AUTO_Z{min_zoom}-Z{max_zoom}",
+        min_zoom=min_zoom,
+        max_zoom=max_zoom,
+        style_minzoom=float(min_zoom) if min_zoom > 0 else None,
+        style_maxzoom=None,
+        order=1000 + min_zoom * 32 + max_zoom,
+        preserve_layer_zooms=True,
+    )
 
 
 def load_scale_rules(json_path: Optional[str] = None) -> Dict[str, ScaleRule]:
