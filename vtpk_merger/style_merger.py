@@ -453,14 +453,22 @@ def merge_styles(
             # Route coarse/overview scales (maxzoom <= overview_max_zoom + 1) to lightweight overview PMTiles
             if lyr_max is not None and lyr_max <= overview_max_zoom + 1:
                 out_lyr["source"] = overview_src
-                # Pin coarsest fill layers (no minzoom) on `esri-base` (maxzoom=6) for zero-blank zoom-out
+                # Pin coarsest land fill layers (no minzoom) on `esri-base` (maxzoom=6) for zero-blank zoom-out.
+                # Exclude marine/sea/bathymetry fills so coarse Z6 ocean tiles never protrude outside coastal edges at Z10+.
                 if out_lyr.get("minzoom") is None and out_lyr.get("type") == "fill":
-                    base_lyr = dict(out_lyr)
-                    base_lyr["id"] = f"base-z{pinned_base_zoom}/" + out_lyr["id"]
-                    base_lyr["source"] = base_src
-                    base_lyr.pop("minzoom", None)
-                    base_lyr.pop("maxzoom", None)
-                    pinned_base_layers.append(base_lyr)
+                    sl_low = (out_lyr.get("source-layer") or "").lower()
+                    id_low = (out_lyr.get("id") or "").lower()
+                    is_marine = any(
+                        kw in sl_low or kw in id_low
+                        for kw in ("tubuh air laut", "area kedalaman", "kedalaman", "ocean", "sea", "bathymetry")
+                    )
+                    if not is_marine:
+                        base_lyr = dict(out_lyr)
+                        base_lyr["id"] = f"base-z{pinned_base_zoom}/" + out_lyr["id"]
+                        base_lyr["source"] = base_src
+                        base_lyr.pop("minzoom", None)
+                        base_lyr.pop("maxzoom", None)
+                        pinned_base_layers.append(base_lyr)
                 # Keep finest overview scale (e.g. 250K) fill/line layers open as zoom-in underlay
                 if (
                     out_lyr.get("minzoom") is not None
