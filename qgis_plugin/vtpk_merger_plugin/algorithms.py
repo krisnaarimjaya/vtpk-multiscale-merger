@@ -7,6 +7,7 @@ import sqlite3
 from typing import Any, Dict, List
 
 from qgis.core import (
+    QgsProcessing,
     QgsProcessingAlgorithm,
     QgsProcessingException,
     QgsProcessingParameterBoolean,
@@ -14,6 +15,7 @@ from qgis.core import (
     QgsProcessingParameterFile,
     QgsProcessingParameterFileDestination,
     QgsProcessingParameterFolderDestination,
+    QgsProcessingParameterMultipleLayers,
     QgsProcessingParameterNumber,
     QgsProcessingParameterString,
     QgsProject,
@@ -41,8 +43,7 @@ def _load_mbtiles_to_qgis(mbtiles_path: str, layer_name: str) -> bool:
 
 
 class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
-    INPUT_FOLDER = "INPUT_FOLDER"
-    INPUT_FILE = "INPUT_FILE"
+    INPUT_VTPKS = "INPUT_VTPKS"
     OUTPUT_DIR = "OUTPUT_DIR"
     BASE_NAME = "BASE_NAME"
     MASTER_MBTILES = "MASTER_MBTILES"
@@ -70,12 +71,13 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:
         return (
-            "Menggabungkan satu atau beberapa file Esri .vtpk multi-skala (1000K–5K) dan multi-wilayah (AOI) "
+            "Menggabungkan satu atau beberapa file Esri .vtpk (atau folder berisi .vtpk) lintas skala dan lintas wilayah (AOI) "
             "secara inkremental ke dalam Master MBTiles (dengan Border Shadow Table) lalu mengekspor paket web "
-            "PMTiles v3 + Overview PMTiles (Z0–Z11 anti-blank) + consolidated style.json + sprites + fonts.\n\n"
-            "Tips Uji Coba Hemat Disk:\n"
-            "- Untuk uji cepat (~1 detik, <30 MB), arahkan Input Folder ke folder uji berisi subset 1000K/500K/250K saja "
-            "atau pilih 1 file .vtpk melalui 'Single VTPK File'.\n"
+            "PMTiles v3 + Overview PMTiles (Z0–Z11 anti-blank) + consolidated style.json + sprites + fonts, "
+            "serta opsional mengekspor kembali ke 1 file Esri .vtpk siap upload ArcGIS Portal / Pro.\n\n"
+            "Cara memilih input:\n"
+            "- Klik tombol '...' pada 'Input .vtpk File(s) or Folder(s)' -> gunakan 'Add File(s)...' untuk memilih 1 atau beberapa file .vtpk, "
+            "atau 'Add Directory...' untuk memilih satu folder sekaligus.\n"
             "- Anda juga bisa menaruh Master MBTiles di folder staging terpisah agar folder Output bersih berisi file web saja."
         )
 
@@ -84,20 +86,10 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
 
     def initAlgorithm(self, config=None) -> None:
         self.addParameter(
-            QgsProcessingParameterFile(
-                self.INPUT_FOLDER,
-                "Input Folder containing .vtpk files (optional if Single VTPK File is set)",
-                behavior=QgsProcessingParameterFile.Folder,
-                optional=True,
-            )
-        )
-        self.addParameter(
-            QgsProcessingParameterFile(
-                self.INPUT_FILE,
-                "Single .vtpk File (optional — useful for single-AOI update or quick test)",
-                behavior=QgsProcessingParameterFile.File,
-                fileFilter="Esri Vector Tile Package (*.vtpk)",
-                optional=True,
+            QgsProcessingParameterMultipleLayers(
+                self.INPUT_VTPKS,
+                "Input .vtpk File(s) or Folder(s) (Add File(s) or Add Directory)",
+                layerType=QgsProcessing.TypeFile,
             )
         )
         self.addParameter(
@@ -199,15 +191,13 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
         )
 
     def processAlgorithm(self, parameters: Dict[str, Any], context, feedback):
-        in_folder = self.parameterAsString(parameters, self.INPUT_FOLDER, context).strip()
-        in_file = self.parameterAsString(parameters, self.INPUT_FILE, context).strip()
-        inputs: List[str] = []
-        if in_folder:
-            inputs.append(in_folder)
-        if in_file:
-            inputs.append(in_file)
+        inputs: List[str] = [
+            p.strip()
+            for p in self.parameterAsFileList(parameters, self.INPUT_VTPKS, context)
+            if p and p.strip()
+        ]
         if not inputs:
-            raise QgsProcessingException("Harap isi minimal 'Input Folder' atau 'Single .vtpk File'.")
+            raise QgsProcessingException("Harap pilih minimal 1 file .vtpk atau 1 folder berisi file .vtpk.")
 
         output_dir = self.parameterAsString(parameters, self.OUTPUT_DIR, context).strip()
         base_name = self.parameterAsString(parameters, self.BASE_NAME, context).strip() or "basemap"
