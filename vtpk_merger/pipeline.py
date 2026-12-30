@@ -107,6 +107,8 @@ def ingest_vtpks(
     num_workers = workers or min(os.cpu_count() or 4, 16)
     log_cb(f"[INFO] Master MBTiles: {os.path.abspath(master_mbtiles)}")
     log_cb(f"[INFO] Menggunakan {num_workers} worker threads untuk parsing & MVT merge.")
+    # Yield briefly so host GUIs (e.g. QGIS Qt event loop) finish switching to the Log tab cleanly
+    time.sleep(0.02)
 
     with MasterMBTilesStore(master_mbtiles) as store, ThreadPoolExecutor(max_workers=num_workers) as executor:
         for idx, (vtpk_path, rule) in enumerate(entries, start=1):
@@ -185,6 +187,8 @@ def ingest_vtpks(
                             f"    ... bundle {done_b}/{total_bundles} ({pct:5.1f}%) | "
                             f"baru: {file_inserted:,} | merged: {file_merged:,} | {elapsed:.1f}s"
                         )
+                    # Brief GIL yield between bundle chunks so QGIS GUI & progress bar stay responsive
+                    time.sleep(0.005)
 
             if pending_tiles:
                 st = store.upsert_xyz_tiles_batch(pending_tiles, executor=executor, aoi_key=aoi_key)

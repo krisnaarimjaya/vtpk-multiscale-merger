@@ -242,9 +242,9 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterNumber(
                 self.WORKERS,
-                "CPU Worker Threads",
+                "CPU Worker Threads (4 recommended in QGIS GUI to keep UI responsive)",
                 type=QgsProcessingParameterNumber.Integer,
-                defaultValue=min(max((os.cpu_count() or 4) // 2, 2), 8),
+                defaultValue=min(os.cpu_count() or 4, 4),
                 minValue=1,
                 maxValue=32,
             )
