@@ -23,6 +23,7 @@ changelog=1.1.0:
   - Added 'Export Merged Esri VTPK (.vtpk)' option to the main Merge algorithm and a new 'Export Esri VTPK (.vtpk) from Master MBTiles' Processing algorithm (plus CLI `--export-vtpk` and `export-vtpk`).
   - Added automatic QGIS Canvas cartographic styling (`style_esri.json` + local sprites via QgsMapBoxGlStyleConverter) with automatic `<name>_master.qml` sidecar saving.
   - Unified QGIS input selector into a single multi-file/folder picker (`QgsProcessingParameterMultipleLayers`).
+  - Fixed coastal Z6 anti-blank underlay by excluding marine/bathymetry fill layers from pinned `base-z6/`.
 1.0.0:
   - Initial public release of VTPK Multi-Scale Merger (QGIS Processing Plugin + CLI).
   - Streaming Esri Compact Cache V2 (.bundle) VTPK reader with multi-CPU parallel parsing and O(1) collision indexing.

@@ -20,6 +20,10 @@ All notable changes to **VTPK Multi-Scale Merger** will be documented in this fi
 - **Unified QGIS Input Selector (`algorithms.py`)**:
   - Replaced separate `Input Folder` and `Single .vtpk File` parameters with a single native `QgsProcessingParameterMultipleLayers` (`Input .vtpk File(s) or Folder(s)`), allowing users to select 1 file, multiple `.vtpk` files, or entire directories from one dialog.
 
+### Fixed
+- **Clean Coastal Underlay (`style_merger.py`)**:
+  - Excluded marine/bathymetry fill layers from the pinned Z6 anti-blank underlay (`base-z6/`) to prevent coarse ocean tile edges from protruding along coastlines on regional/partial datasets.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added
