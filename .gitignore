@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Build & plugin release artifacts
+dist/
+build/
+*.zip
+
+# Large spatial / vector tile data & generated outputs
+*.vtpk
+*.pmtiles
+*.mbtiles
+*.mbtiles-wal
+*.mbtiles-shm
+*.bundle
+*.crdownload
+*.log
+output/
+test_sandbox/
+_test_*/
+
+# Internal development notes (keep local only)
+PROJECT_CONTEXT.md
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

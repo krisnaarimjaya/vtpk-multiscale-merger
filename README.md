@@ -1,0 +1,73 @@
+# VTPK Multi-Scale Merger v1.0.0 — QGIS Plugin & CLI
+
+> **Merge Multi-Scale & Multi-Region Esri VTPK Packages Incrementally into Cloud-Optimized PMTiles v3 & MBTiles for MapLibre GL JS**
+>
+> *Plugin QGIS & CLI ringan (tanpa dependensi eksternal berat) untuk menggabungkan banyak Esri Vector Tile Package (`.vtpk`, Compact Cache V2) lintas skala (1000K–5K) dan lintas wilayah/provinsi secara bertahap menjadi satu paket vector tile siap web MapLibre GL JS.*
+
+---
+
+## Key Features
+
+1. **Streaming Esri VTPK (Compact Cache V2 `.bundle`) Reader**:
+   - Reads `.bundle` grids (128×128 tiles) directly from `.vtpk` archives without extracting gigabytes of ZIP contents to disk.
+   - Multi-CPU parallel bundle parsing & MVT merging (`ThreadPoolExecutor`) with O(1) in-memory collision detection and O(log N) primary-key lookups.
+
+2. **Seamless 2D Merging (Multi-Scale + Multi-Region)**:
+   - **Vertical (Multi-Scale Pyramid)**: Maps each scale cleanly to non-overlapping integer zooms (`1000K` Z0–Z8, `500K` Z9, `250K` Z10–Z11, `50K` Z12, `25K` Z13–Z14, `5K` Z15–Z16; customizable via JSON).
+   - **Horizontal (Provincial / AOI Borders)**: Pure-Python **MVT v2 Protobuf merger** combines colliding border tiles layer-by-layer and remaps feature tags without overwriting neighbor features or duplicating layer names.
+
+3. **Incremental Staging & Clean AOI Replacement (*Border Shadow Table*)**:
+   - Uses a mutable SQLite **Master MBTiles** (`*_master.mbtiles`) with `vtpk_ingest_log` so future batches of new regions automatically skip already-ingested VTPKs (*idempotent*).
+   - Includes a lightweight **Border Shadow Table** (`tile_owners` + `border_source_tiles`, ~0.4% of tiles) enabling clean **`--replace-aoi`** updates when a revised `.vtpk` arrives for an already-merged region — zero duplicate features, zero lost neighbor border features.
+
+4. **Cloud-Optimized PMTiles v3 & 3-Tier Anti-Blank MapLibre Architecture**:
+   - Pure-Python **PMTiles v3** writer with Hilbert curve TileID ordering, blake2b content deduplication, run-length encoding, and automatic root/leaf directory splitting (`root_dir <= 16 KB`).
+   - **Lossless `style.json` Layer Consolidation**: Collapses consecutive `_symbol` layers into MapLibre GPU `match` expressions (e.g. `692 → 266 layers`, >60% reduction) while preserving exact z-order.
+   - **Automatic Sprite Atlas Stitching (1x & @2x)** via Pillow + **Font Glyph `.pbf` Extraction**.
+   - **3-Tier Anti-Blank Zoom Architecture**: Automatically exports a lightweight `*_overview.pmtiles` (`Z0–Z11`, no leaf directory) and wires `esri-base` (pinned Z6 GPU base), `esri-overview` (`Z0–Z11`), and `esri` (`Z12–Z16`) directly in `style.json` for smooth two-way `flyTo` transitions.
+
+5. **QGIS 3.28 – 3.44+ Processing Plugin & 1-Click MapLibre Browser Preview**:
+   - 4 Processing Toolbox algorithms:
+     - `Merge / Update VTPK to PMTiles & MBTiles`
+     - `Export PMTiles v3 from Master MBTiles`
+     - `Preview Merged Output in Browser (MapLibre GL JS)`
+     - `Inspect Master MBTiles Status & Ingest History`
+   - Built-in **embedded HTTP Range-Request server** inside QGIS (auto-selects a free localhost port) to preview your merged output directly in Chrome/Edge with Esri orientation basemaps.
+
+---
+
+## Installation
+
+### Option A — QGIS Plugin Manager / Install from ZIP (Recommended)
+1. Download `vtpk_merger_plugin-1.0.0.zip` from [GitHub Releases](https://github.com/krisnaarimjaya/vtpk-multiscale-merger/releases) (or build locally with `python scripts/build_zip.py`).
+2. In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP** → select the ZIP file → enable **VTPK Multi-Scale Merger**.
+3. Access from **Plugins → VTPK Multi-Scale Merger** or **Processing Toolbox → VTPK Multi-Scale Merger**.
+
+### Option B — CLI Usage
+```bat
+:: Full incremental build (ingest -> master MBTiles -> style/sprites/fonts -> PMTiles + Overview PMTiles)
+run_merger.bat build "path\to\vtpk_folder" -o output --name sulawesi
+
+:: Append new AOI batch later (already-ingested VTPKs are automatically skipped)
+run_merger.bat build "path\to\new_provinces" -o output --name sulawesi --master staging\sulawesi_master.mbtiles
+
+:: Replace/update an existing AOI cleanly using Border Shadow Table
+run_merger.bat build "SKALA 5K - SULAWESI SELATAN_v2.vtpk" -o output --name sulawesi --replace-aoi
+
+:: Inspect Master MBTiles status & ingest history
+run_merger.bat status -m output\sulawesi_master.mbtiles
+
+:: Launch local Range-Request MapLibre viewer
+run_viewer.bat
+```
+
+---
+
+## Documentation
+- Full walkthrough, disk-saving testing guide, custom scale mapping JSON, and production deployment guide (Nginx / Cloudflare R2 / S3): **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)**
+- Release history: **[CHANGELOG.md](CHANGELOG.md)**
+
+---
+
+## License
+Licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).

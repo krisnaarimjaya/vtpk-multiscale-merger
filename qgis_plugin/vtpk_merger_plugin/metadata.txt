@@ -1,0 +1,27 @@
+[general]
+name=VTPK Multi-Scale Merger
+qgisMinimumVersion=3.28
+qgisMaximumVersion=3.99
+description=Merge multi-scale and multi-region Esri VTPK files incrementally into MBTiles & PMTiles v3 for MapLibre GL JS, with Border Shadow Table AOI updates and built-in browser preview.
+version=1.0.0
+author=krisnaarimjaya
+email=krisnaarimjaya@gmail.com
+about=VTPK Multi-Scale Merger is a zero-heavy-dependency QGIS Processing plugin & CLI toolkit for merging Esri Vector Tile Packages (.vtpk, Compact Cache V2) across multiple map scales (e.g. 1000K to 5K) and multiple administrative regions/AOIs into a single cloud-optimized PMTiles v3 archive ready for MapLibre GL JS. Features include: streaming .bundle extraction with multi-CPU parallel processing, pure-Python MVT v2 Protobuf border tile merging (no seam/cut-off across neighboring regions), incremental Master MBTiles staging store with Border Shadow Table for clean AOI replacements without feature duplication, lossless MapLibre style.json layer consolidation (match expressions), 1x/@2x sprite atlas stitching, font glyph extraction, 3-tier anti-blank PMTiles architecture (pinned Z6 GPU base + lightweight Z0-Z11 overview PMTiles + full detail PMTiles), and 1-click embedded Range-Request MapLibre GL JS browser preview.
+tracker=https://github.com/krisnaarimjaya/vtpk-multiscale-merger/issues
+repository=https://github.com/krisnaarimjaya/vtpk-multiscale-merger
+homepage=https://github.com/krisnaarimjaya/vtpk-multiscale-merger
+tags=vector tiles,vtpk,pmtiles,mbtiles,maplibre,esri,merge,cartography,webgis
+category=Vector
+icon=icon.svg
+experimental=False
+deprecated=False
+supportsQt6=True
+hasProcessingProvider=yes
+changelog=1.0.0:
+  - Initial public release of VTPK Multi-Scale Merger (QGIS Processing Plugin + CLI).
+  - Streaming Esri Compact Cache V2 (.bundle) VTPK reader with multi-CPU parallel parsing and O(1) collision indexing.
+  - Pure-Python MVT v2 Protobuf merger for seamless provincial/regional border tiles without overwriting neighbor features.
+  - Incremental Master MBTiles staging store with vtpk_ingest_log (idempotent runs) and Border Shadow Table (tile_owners + border_source_tiles) supporting clean Replace/Update Existing AOI without duplicate features.
+  - Pure-Python PMTiles v3 writer with Hilbert curve ordering, blake2b content deduplication, run-length encoding, and automatic root/leaf directory splitting.
+  - Lossless MapLibre style.json layer consolidation (match expressions), 1x/@2x sprite atlas stitching, font glyph extraction, and 3-tier anti-blank architecture (pinned Z6 base + Z0-Z11 overview PMTiles + full detail PMTiles).
+  - 4 QGIS Processing algorithms (Merge/Update VTPK, Export PMTiles, Preview in Browser, Inspect Master MBTiles Status) plus Plugins menu shortcuts and embedded Range-Request HTTP server for 1-click MapLibre GL JS preview.

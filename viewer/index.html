@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sulawesi Multi-Scale Vector Tile Viewer (MapLibre GL JS + PMTiles)</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    #map { background: #cfe4f5; }
+
+    .hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.90);
+      color: #f8fafc;
+      padding: 12px 14px;
+      border-radius: 10px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+      width: 310px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .hud h1 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #38bdf8;
+    }
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .hud-label { color: #94a3b8; font-size: 12px; }
+    .hud-val { font-family: ui-monospace, Consolas, monospace; font-weight: 600; font-size: 12px; }
+    .scale-badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: #0284c7;
+      color: #fff;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .status-ok { color: #4ade80; font-size: 11px; font-weight: 600; }
+    .status-err { color: #f87171; font-size: 11px; font-weight: 600; }
+
+    .section {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    select {
+      width: 100%;
+      background: rgba(30, 41, 59, 0.95);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .presets button {
+      background: rgba(51, 65, 85, 0.9);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .presets button:hover {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+    .error-banner {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: rgba(185, 28, 28, 0.95);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      display: none;
+      font-size: 12px;
+      max-width: 90%;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="hud">
+    <h1>Sulawesi Multi-Scale PMTiles</h1>
+    <div class="hud-row">
+      <span class="hud-label">Status PMTiles:</span>
+      <span id="pmtiles-status" class="hud-val">Memuat...</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-label">Zoom:</span>
+      <span class="hud-val" id="zoom-val">-</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-label">Skala Aktif:</span>
+      <span class="scale-badge" id="scale-val">-</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-label">Koordinat:</span>
+      <span class="hud-val" id="coord-val">-</span>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Esri Basemap (Orientasi)</div>
+      <select id="basemap-select">
+        <option value="esri-topo" selected>Esri World Topographic</option>
+        <option value="esri-imagery">Esri World Imagery (Satelit)</option>
+        <option value="esri-street">Esri World Street Map</option>
+        <option value="esri-gray">Esri Light Gray Canvas</option>
+        <option value="none">Tanpa Basemap (Polos)</option>
+      </select>
+      <label class="toggle-row">
+        <input type="checkbox" id="toggle-rbi" checked />
+        <span>Tampilkan Vector Tile RBI Gabungan</span>
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="toggle-underlay" checked />
+        <span>Overview Underlay Anti-Blank (Z0–Z11)</span>
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Lokasi Uji Cepat</div>
+      <div class="presets">
+        <button onclick="fly(120.5, -2.5, 6.5)">Sulawesi (1000K)</button>
+        <button onclick="fly(119.43, -5.14, 15.5)">Makassar (5K)</button>
+        <button onclick="fly(119.87, -0.90, 15.5)">Palu (5K)</button>
+        <button onclick="fly(120.75, -2.35, 11.2)">Perbatasan Sulsel-Sulteng</button>
+        <button onclick="fly(121.35, -2.55, 13.5)">Danau Matano (25K)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="error-banner" id="error-banner"></div>
+
+  <script>
+    const OUTPUT_BASE = new URL("../output/", window.location.href).href;
+
+    const ESRI_BASEMAPS = {
+      "esri-topo": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      "esri-imagery": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      "esri-street": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      "esri-gray": "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+    };
+
+    function getActiveScale(z) {
+      if (z < 9) return "RBI 1000K (Z0–Z8)";
+      if (z < 10) return "RBI 500K (Z9)";
+      if (z < 12) return "RBI 250K (Z10–Z11)";
+      if (z < 13) return "RBI 50K (Z12)";
+      if (z < 15) return "RBI 25K (Z13–Z14)";
+      return "RBI 5K (Z15–Z16+)";
+    }
+
+    function showError(msg) {
+      const el = document.getElementById("error-banner");
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    let map;
+    let rbiLayerIds = [];
+    let underlayLayerIds = [];
+
+    window.fly = function (lon, lat, zoom) {
+      if (map) map.flyTo({ center: [lon, lat], zoom, speed: 1.4 });
+    };
+
+    async function init() {
+      const statusEl = document.getElementById("pmtiles-status");
+      const protocol = new pmtiles.Protocol();
+      maplibregl.addProtocol("pmtiles", protocol.tile);
+
+      const res = await fetch(OUTPUT_BASE + "style.json");
+      if (!res.ok) {
+        statusEl.textContent = "style.json gagal";
+        statusEl.className = "status-err";
+        showError("Gagal memuat output/style.json (HTTP " + res.status + ").");
+        return;
+      }
+      const style = await res.json();
+
+      // IMPORTANT: Do NOT pass {fontstack}/{range} through `new URL()`,
+      // because `new URL()` percent-encodes `{` and `}` into `%7B` and `%7D`!
+      style.sprite = OUTPUT_BASE + "sprites/sprite";
+      style.glyphs = OUTPUT_BASE + "fonts/{fontstack}/{range}.pbf";
+
+      // Resolve all pmtiles:// source URLs in style.json and register with pmtiles Protocol
+      const seenArchives = new Map();
+      let mainHeader = null;
+      for (const [srcName, srcCfg] of Object.entries(style.sources || {})) {
+        if (srcCfg.url && srcCfg.url.startsWith("pmtiles://")) {
+          const rel = srcCfg.url.replace(/^pmtiles:\/\/(\.\/)?/, "");
+          const httpUrl = OUTPUT_BASE + rel;
+          srcCfg.url = "pmtiles://" + httpUrl;
+          if (!seenArchives.has(httpUrl)) {
+            try {
+              const archive = new pmtiles.PMTiles(httpUrl);
+              const hdr = await archive.getHeader();
+              protocol.add(archive);
+              seenArchives.set(httpUrl, hdr);
+              if (srcName === "esri" || !mainHeader) mainHeader = hdr;
+            } catch (err) {
+              statusEl.textContent = "Range Request Gagal";
+              statusEl.className = "status-err";
+              showError("PMTiles gagal dibaca (" + err.message + ").");
+            }
+          }
+        }
+      }
+      if (mainHeader) {
+        statusEl.textContent = `OK (Z${mainHeader.minZoom}–Z${mainHeader.maxZoom}, ${mainHeader.numAddressedTiles.toLocaleString()} tiles)`;
+        statusEl.className = "status-ok";
+      }
+
+      const finalRbiLayers = style.layers || [];
+      rbiLayerIds = finalRbiLayers.map((l) => l.id);
+      underlayLayerIds = [];
+      for (const lyr of finalRbiLayers) {
+        if (lyr.source === "esri-base") {
+          underlayLayerIds.push({ id: lyr.id, origMaxZoom: 0, isPinnedBase: true });
+        } else if (lyr.source === "esri-overview" && lyr.maxzoom === undefined && (lyr.type === "fill" || lyr.type === "line")) {
+          underlayLayerIds.push({ id: lyr.id, origMaxZoom: 12, isPinnedBase: false });
+        }
+      }
+
+      // Inject Esri basemap raster sources & layers UNDERNEATH all RBI layers
+      const basemapLayers = [];
+      for (const [key, tileUrl] of Object.entries(ESRI_BASEMAPS)) {
+        style.sources[key] = {
+          type: "raster",
+          tiles: [tileUrl],
+          tileSize: 256,
+          attribution: "Tiles &copy; Esri"
+        };
+        basemapLayers.push({
+          id: "basemap-" + key,
+          type: "raster",
+          source: key,
+          layout: {
+            visibility: key === "esri-topo" ? "visible" : "none"
+          }
+        });
+      }
+      style.layers = [...basemapLayers, ...finalRbiLayers];
+
+      map = new maplibregl.Map({
+        container: "map",
+        style: style,
+        center: style.center || [120.8, -3.1],
+        zoom: 6.5,
+        maxZoom: 19,
+        maxTileCacheSize: 1024,
+        maxTileCacheZoomLevels: 20,
+        fadeDuration: 100,
+        renderWorldCopies: false,
+        hash: true
+      });
+
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 150, unit: "metric" }), "bottom-left");
+
+      function updateHud() {
+        const z = map.getZoom();
+        const c = map.getCenter();
+        document.getElementById("zoom-val").textContent = z.toFixed(2);
+        document.getElementById("scale-val").textContent = getActiveScale(z);
+        document.getElementById("coord-val").textContent = `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`;
+      }
+
+      updateHud();
+      map.on("load", updateHud);
+      map.on("move", updateHud);
+      map.on("zoom", updateHud);
+
+      // Basemap switcher
+      document.getElementById("basemap-select").addEventListener("change", (e) => {
+        const selected = e.target.value;
+        for (const key of Object.keys(ESRI_BASEMAPS)) {
+          const lid = "basemap-" + key;
+          if (map.getLayer(lid)) {
+            map.setLayoutProperty(lid, "visibility", key === selected ? "visible" : "none");
+          }
+        }
+      });
+
+      // Toggle RBI vector layers + underlay anti-blank mode on/off
+      function syncVectorVisibility() {
+        const showRbi = document.getElementById("toggle-rbi").checked;
+        const keepUnderlay = document.getElementById("toggle-underlay").checked;
+        const rbiVis = showRbi ? "visible" : "none";
+        for (const lid of rbiLayerIds) {
+          if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", rbiVis);
+        }
+        for (const item of underlayLayerIds) {
+          if (!map.getLayer(item.id)) continue;
+          if (item.isPinnedBase) {
+            map.setLayoutProperty(item.id, "visibility", (showRbi && keepUnderlay) ? "visible" : "none");
+          } else {
+            const curLayer = map.getLayer(item.id);
+            map.setLayerZoomRange(item.id, curLayer.minzoom || 0, keepUnderlay ? 24 : (item.origMaxZoom || 24));
+          }
+        }
+      }
+      document.getElementById("toggle-rbi").addEventListener("change", syncVectorVisibility);
+      document.getElementById("toggle-underlay").addEventListener("change", syncVectorVisibility);
+
+      // Click to inspect vector features
+      map.on("click", (e) => {
+        const feats = map.queryRenderedFeatures(e.point, { layers: rbiLayerIds.filter((id) => map.getLayer(id)) });
+        if (!feats.length) return;
+        const top = feats.slice(0, 5).map((f) => {
+          const props = Object.entries(f.properties || {})
+            .filter(([k]) => !k.startsWith("_"))
+            .slice(0, 6)
+            .map(([k, v]) => `<b>${k}</b>: ${v}`)
+            .join("<br>");
+          return `<div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;">
+            <div style="color:#0369a1;font-weight:700;">${f.sourceLayer}</div>
+            <div style="font-size:11px;color:#64748b;">${f.layer.id}</div>
+            <div style="font-size:11px;margin-top:2px;">${props || "(tanpa atribut)"}</div>
+          </div>`;
+        }).join("");
+        new maplibregl.Popup({ maxWidth: "320px" })
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="max-height:240px;overflow:auto;font-family:sans-serif;font-size:12px;">${top}</div>`)
+          .addTo(map);
+      });
+
+      map.on("error", (e) => {
+        const msg = (e && e.error && e.error.message) ? e.error.message : JSON.stringify(e);
+        console.error("MapLibre error:", e);
+        showError("MapLibre error: " + msg);
+      });
+    }
+
+    init().catch((err) => showError("Init error: " + err.message));
+  </script>
+</body>
+</html>
