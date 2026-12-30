@@ -155,11 +155,7 @@
       </select>
       <label class="toggle-row">
         <input type="checkbox" id="toggle-rbi" checked />
-        <span>Tampilkan Vector Tile RBI Gabungan</span>
-      </label>
-      <label class="toggle-row">
-        <input type="checkbox" id="toggle-underlay" checked />
-        <span>Overview Underlay Anti-Blank (Z0–Z11)</span>
+        <span>Tampilkan Vector Tile Gabungan</span>
       </label>
     </div>
 
@@ -259,14 +255,6 @@
 
       const finalRbiLayers = style.layers || [];
       rbiLayerIds = finalRbiLayers.map((l) => l.id);
-      underlayLayerIds = [];
-      for (const lyr of finalRbiLayers) {
-        if (lyr.source === "esri-base") {
-          underlayLayerIds.push({ id: lyr.id, origMaxZoom: 0, isPinnedBase: true });
-        } else if (lyr.source === "esri-overview" && lyr.maxzoom === undefined && (lyr.type === "fill" || lyr.type === "line")) {
-          underlayLayerIds.push({ id: lyr.id, origMaxZoom: 12, isPinnedBase: false });
-        }
-      }
 
       // Inject Esri basemap raster sources & layers UNDERNEATH all RBI layers
       const basemapLayers = [];
@@ -328,26 +316,15 @@
         }
       });
 
-      // Toggle RBI vector layers + underlay anti-blank mode on/off
+      // Toggle merged vector tile layers on/off
       function syncVectorVisibility() {
         const showRbi = document.getElementById("toggle-rbi").checked;
-        const keepUnderlay = document.getElementById("toggle-underlay").checked;
         const rbiVis = showRbi ? "visible" : "none";
         for (const lid of rbiLayerIds) {
           if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", rbiVis);
         }
-        for (const item of underlayLayerIds) {
-          if (!map.getLayer(item.id)) continue;
-          if (item.isPinnedBase) {
-            map.setLayoutProperty(item.id, "visibility", (showRbi && keepUnderlay) ? "visible" : "none");
-          } else {
-            const curLayer = map.getLayer(item.id);
-            map.setLayerZoomRange(item.id, curLayer.minzoom || 0, keepUnderlay ? 24 : (item.origMaxZoom || 24));
-          }
-        }
       }
       document.getElementById("toggle-rbi").addEventListener("change", syncVectorVisibility);
-      document.getElementById("toggle-underlay").addEventListener("change", syncVectorVisibility);
 
       // Click to inspect vector features
       map.on("click", (e) => {

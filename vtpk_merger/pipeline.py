@@ -31,6 +31,7 @@ from .vtpk_writer import export_mbtiles_to_vtpk
 
 LogCallback = Callable[[str], None]
 CancelCallback = Callable[[], bool]
+ProgressPctCallback = Callable[[float], None]
 
 
 def _default_log(msg: str) -> None:
@@ -87,6 +88,7 @@ def ingest_vtpks(
     batch_tiles_limit: int = 8000,
     log_cb: LogCallback = _default_log,
     cancel_cb: Optional[CancelCallback] = None,
+    progress_pct_cb: Optional[ProgressPctCallback] = None,
 ) -> Tuple[IngestSummary, List[Tuple[str, ScaleRule]]]:
     """
     Ingest one or more .vtpk files into `master_mbtiles`.
@@ -119,6 +121,8 @@ def ingest_vtpks(
             if not force and not replace_aoi and store.is_vtpk_ingested(fname, fsize, rule.scale, rule.min_zoom, rule.max_zoom):
                 log_cb(f"[{idx}/{len(entries)}] SKIP (sudah ter-ingest): {fname} [{rule.scale} | AOI: {aoi_key}]")
                 summary.skipped_files += 1
+                if progress_pct_cb:
+                    progress_pct_cb((idx / len(entries)) * 100.0)
                 continue
 
             if replace_aoi:
@@ -169,8 +173,12 @@ def ingest_vtpks(
                         file_identical += st.skipped_identical
                         pending_tiles.clear()
 
+                    done_b = min(b_start + len(sub_refs), total_bundles)
+                    if progress_pct_cb and total_bundles > 0:
+                        file_frac = done_b / total_bundles
+                        overall_pct = (((idx - 1) + file_frac) / len(entries)) * 100.0
+                        progress_pct_cb(overall_pct)
                     if total_bundles >= 8:
-                        done_b = min(b_start + len(sub_refs), total_bundles)
                         pct = (done_b / total_bundles) * 100.0
                         elapsed = time.perf_counter() - ft0
                         log_cb(
@@ -198,6 +206,8 @@ def ingest_vtpks(
                 f"    -> Selesai dalam {dt:.2f}s | baru: {file_inserted:,} | "
                 f"border MVT-merged: {file_merged:,} | identik: {file_identical:,}"
             )
+            if progress_pct_cb:
+                progress_pct_cb((idx / len(entries)) * 100.0)
 
         min_z, max_z, total = store.refresh_zoom_metadata()
         log_cb(f"[INFO] Total tile di Master MBTiles: {total:,} (Z{min_z}..Z{max_z})")
@@ -221,11 +231,12 @@ def build_web_bundle(
     export_vtpk: bool = False,
     log_cb: LogCallback = _default_log,
     cancel_cb: Optional[CancelCallback] = None,
+    progress_pct_cb: Optional[ProgressPctCallback] = None,
 ) -> Dict:
     """
     End-to-end incremental build:
     1. Ingest new VTPKs into master MBTiles (with MVT border merging & Border Shadow Table).
-    2. Merge consolidated style.json (with dual-PMTiles + pinned Z6 GPU base), sprites, and fonts.
+    2. Merge consolidated style.json (with optional overview PMTiles routing), style_esri.json, sprites, and fonts.
     3. Export master MBTiles -> `<output_dir>/<name>.pmtiles` and `<name>_overview.pmtiles`.
     4. Optionally export merged Esri `<output_dir>/<name>.vtpk` (Compact Cache V2 for ArcGIS Portal / Pro).
     """
@@ -237,6 +248,16 @@ def build_web_bundle(
     overview_path = os.path.join(output_dir, overview_filename) if overview_filename else None
     vtpk_out_path = os.path.join(output_dir, f"{name}.vtpk") if export_vtpk else None
 
+    # Allocate 0..100% progress bands dynamically based on active stages
+    ingest_end = 55.0 if (not skip_pmtiles or export_vtpk) else 90.0
+    assets_end = ingest_end + 5.0 if (not skip_pmtiles or export_vtpk) else 100.0
+    pmtiles_end = 80.0 if (not skip_pmtiles and export_vtpk) else (100.0 if not skip_pmtiles else assets_end)
+
+    def _emit_pct(pct: float) -> None:
+        if progress_pct_cb:
+            progress_pct_cb(max(0.0, min(100.0, pct)))
+
+    _emit_pct(1.0)
     summary, entries = ingest_vtpks(
         inputs=inputs,
         master_mbtiles=mbtiles_path,
@@ -247,10 +268,13 @@ def build_web_bundle(
         aoi_override=aoi_override,
         log_cb=log_cb,
         cancel_cb=cancel_cb,
+        progress_pct_cb=lambda p: _emit_pct((p / 100.0) * ingest_end),
     )
 
     if cancel_cb and cancel_cb():
         return {"cancelled": True}
+
+    _emit_pct(ingest_end)
 
     # Read bounds from master store for style center
     bounds = None
@@ -279,6 +303,7 @@ def build_web_bundle(
     log_cb(
         f"    -> Style: {style_path} | Sprites: {sprite_counts} | Font PBF baru disalin: {fonts_copied}"
     )
+    _emit_pct(assets_end)
 
     pmtiles_stats = None
     overview_stats = None
@@ -295,6 +320,7 @@ def build_web_bundle(
             log_cb(
                 f"    -> Overview PMTiles selesai | {overview_stats['addressed_tiles']:,} tiles | {ov_mb:.2f} MB"
             )
+            _emit_pct(assets_end + (pmtiles_end - assets_end) * 0.25)
 
         log_cb(f"[INFO] Mengekspor PMTiles v3 -> {pmtiles_path} ...")
         pt0 = time.perf_counter()
@@ -310,9 +336,10 @@ def build_web_bundle(
             f"[DONE] PMTiles selesai dalam {pdt:.2f}s | {pmtiles_stats['addressed_tiles']:,} tiles "
             f"({pmtiles_stats['unique_tile_contents']:,} unik) | {size_mb:.2f} MB"
         )
+        _emit_pct(pmtiles_end)
 
     vtpk_stats = None
-    if export_vtpk and vtpk_out_path:
+    if export_vtpk and vtpk_out_path and not (cancel_cb and cancel_cb()):
         log_cb(f"[INFO] Mengekspor Esri VTPK (Compact Cache V2) -> {vtpk_out_path} ...")
         vt0 = time.perf_counter()
         vtpk_stats = export_mbtiles_to_vtpk(
@@ -323,13 +350,17 @@ def build_web_bundle(
             fonts_dir=os.path.join(output_dir, "fonts"),
             title=name,
             progress_cb=log_cb,
+            progress_pct_cb=lambda p: _emit_pct(pmtiles_end + (p / 100.0) * (100.0 - pmtiles_end)),
+            cancel_cb=cancel_cb,
         )
-        vdt = time.perf_counter() - vt0
-        v_mb = vtpk_stats["vtpk_bytes"] / (1024 * 1024)
-        log_cb(
-            f"[DONE] Esri VTPK selesai dalam {vdt:.2f}s | {vtpk_stats['total_tiles']:,} tiles "
-            f"({vtpk_stats['total_bundles']:,} bundles, Z{vtpk_stats['min_zoom']}-Z{vtpk_stats['max_zoom']}) | {v_mb:.2f} MB"
-        )
+        if not vtpk_stats.get("cancelled"):
+            vdt = time.perf_counter() - vt0
+            v_mb = vtpk_stats["vtpk_bytes"] / (1024 * 1024)
+            log_cb(
+                f"[DONE] Esri VTPK selesai dalam {vdt:.2f}s | {vtpk_stats['total_tiles']:,} tiles "
+                f"({vtpk_stats['total_bundles']:,} bundles, Z{vtpk_stats['min_zoom']}-Z{vtpk_stats['max_zoom']}) | {v_mb:.2f} MB"
+            )
+    _emit_pct(100.0)
 
     return {
         "master_mbtiles": mbtiles_path,

@@ -1,4 +1,4 @@
-# VTPK Multi-Scale Merger v1.1.0 — QGIS Plugin & CLI
+# VTPK Multi-Scale Merger v1.1.1 — QGIS Plugin & CLI
 
 > **Convert & Merge Multi-Scale / Multi-Region Esri VTPK Packages Incrementally into PMTiles v3, MBTiles, and Merged Esri VTPK (ArcGIS Portal / Pro)**
 >
@@ -21,11 +21,11 @@
    - Uses a mutable SQLite **Master MBTiles** (`*_master.mbtiles`) with `vtpk_ingest_log` so future batches of new regions automatically skip already-ingested VTPKs (*idempotent*).
    - Includes a lightweight **Border Shadow Table** (`tile_owners` + `border_source_tiles`, ~0.4% of tiles) enabling clean **`--replace-aoi`** updates when a revised `.vtpk` arrives for an already-merged region — zero duplicate features, zero lost neighbor border features.
 
-4. **Cloud-Optimized PMTiles v3 & 3-Tier Anti-Blank MapLibre Architecture**:
+4. **Cloud-Optimized PMTiles v3 & Split Overview Pyramid**:
    - Pure-Python **PMTiles v3** writer with Hilbert curve TileID ordering, blake2b content deduplication, run-length encoding, and automatic root/leaf directory splitting (`root_dir <= 16 KB`).
-   - **Lossless `style.json` Layer Consolidation**: Collapses consecutive `_symbol` layers into MapLibre GPU `match` expressions (e.g. `692 → 266 layers`, >60% reduction) while preserving exact z-order.
+   - **Lossless `style.json` Layer Consolidation**: Collapses consecutive `_symbol` layers into MapLibre GPU `match` expressions (e.g. `692 → 266 layers`, >60% reduction) while preserving exact z-order and strict non-overlapping zoom ranges.
    - **Automatic Sprite Atlas Stitching (1x & @2x)** via Pillow + **Font Glyph `.pbf` Extraction**.
-   - **3-Tier Anti-Blank Zoom Architecture**: Automatically exports a lightweight `*_overview.pmtiles` (`Z0–Z11`, no leaf directory) and wires `esri-base` (pinned Z6 GPU base), `esri-overview` (`Z0–Z11`), and `esri` (`Z12–Z16`) directly in `style.json` for smooth two-way `flyTo` transitions.
+   - **Split Overview Pyramid (`*_overview.pmtiles`)**: Automatically exports a lightweight `Z0–Z11` overview archive (single root directory, no leaf lookups) and routes low/mid-zoom scales to `esri-overview` while keeping exact zoom boundaries so coarse tiles never protrude at coastlines or regional edges.
 
 5. **Dual Export: Cloud-Optimized PMTiles v3 + Merged Esri `.vtpk` (ArcGIS Portal / Pro)**:
    - Export to **PMTiles v3** (for MapLibre GL JS, static cloud hosting, Martin, TileServer GL) AND/OR back to a **single merged Esri `.vtpk`** (Compact Cache V2 with quadtree `tilemap/root.json`, single-source style, sprites, fonts, `esriinfo/` XML) ready for direct upload to **ArcGIS Portal / ArcGIS Enterprise** or **ArcGIS Pro**.
@@ -45,7 +45,7 @@
 ## Installation
 
 ### Option A — QGIS Plugin Manager / Install from ZIP (Recommended)
-1. Download `vtpk_merger_plugin-1.1.0.zip` from [GitHub Releases](https://github.com/krisnaarimjaya/vtpk-multiscale-merger/releases) (or build locally with `python scripts/build_zip.py`).
+1. Download `vtpk_merger_plugin-1.1.1.zip` from [GitHub Releases](https://github.com/krisnaarimjaya/vtpk-multiscale-merger/releases) (or build locally with `python scripts/build_zip.py`).
 2. In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP** → select the ZIP file → enable **VTPK Multi-Scale Merger**.
 3. Access from **Plugins → VTPK Multi-Scale Merger** or **Processing Toolbox → VTPK Multi-Scale Merger**.
 

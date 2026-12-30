@@ -2,6 +2,21 @@
 
 All notable changes to **VTPK Multi-Scale Merger** will be documented in this file.
 
+## [1.1.1] - 2026-12-30
+
+### Fixed
+- **Eliminated Protruding Coarse Ocean/Regional Tile Edges (`style_merger.py`, `viewer/index.html`)**:
+  - Removed the `base-z6/` duplicate underlay and open-`maxzoom` override on `250K` layers; all scales now strictly preserve their exact non-overlapping `minzoom`/`maxzoom` boundaries while still routing `Z0–Z11` scales to the lightweight `*_overview.pmtiles` archive.
+- **Low-RAM 1-Bundle Streaming in Esri `.vtpk` Exporter (`vtpk_writer.py`)**:
+  - Streams tiles bundle-by-bundle via SQL ordering (`< 30 MB` peak RAM even at Z16), caps `p12/tilemap/root.json` depth to Z10 for compact JSON, and adds full cancellation (`cancel_cb`) support.
+
+### Improved
+- **Real 0–100% QGIS Progress Bar & Smoother GUI (`pipeline.py`, `algorithms.py`)**:
+  - Wired `feedback.setProgress(...)` across ingest (per-bundle), style/assets, PMTiles export, and VTPK export stages.
+  - Lowered default QGIS GUI worker threads to `min(max(cpu_count // 2, 2), 8)` to prevent Qt GUI starvation (`Not Responding`) on large multi-GB builds.
+- **Cleaner International Terminology (`viewer/index.html`, `README.md`, `docs/USER_GUIDE.md`, `algorithms.py`, `metadata.txt`)**:
+  - Replaced internal *"Anti-Blank"* phrasing with standard **Split Overview PMTiles (`Z0–Z11`)** terminology.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

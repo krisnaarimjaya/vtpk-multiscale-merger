@@ -314,13 +314,15 @@ def merge_styles(
     pmtiles_filename: str,
     overview_pmtiles_filename: Optional[str] = None,
     overview_max_zoom: int = 11,
-    pinned_base_zoom: int = 6,
     source_name: str = "esri",
     bounds: Optional[Tuple[float, float, float, float]] = None,
 ) -> Tuple[str, List[Dict]]:
     """
-    Merge styles from (vtpk_path, ScaleRule) pairs into <output_dir>/style.json.
-    Adjusts each layer's minzoom/maxzoom to clean integer boundaries per ScaleRule.
+    Merge styles from (vtpk_path, ScaleRule) pairs into <output_dir>/style.json
+    and <output_dir>/style_esri.json.
+    Adjusts each layer's minzoom/maxzoom to clean non-overlapping boundaries per ScaleRule.
+    When `overview_pmtiles_filename` is set, coarse scales (maxzoom <= overview_max_zoom + 1)
+    are routed to the lightweight overview PMTiles while preserving exact zoom boundaries.
     Returns (style_json_path, vector_layers_metadata).
     """
     os.makedirs(output_dir, exist_ok=True)
@@ -346,7 +348,7 @@ def merge_styles(
                 seen_raw_ids.add(rid)
             for lyr in existing_style.get("layers", []):
                 lid = lyr.get("id")
-                if not lid or lid.startswith(f"base-z{pinned_base_zoom}/"):
+                if not lid or lid.startswith("base-z"):
                     continue
                 if lid not in seen_layer_ids:
                     seen_layer_ids.add(lid)
@@ -434,53 +436,19 @@ def merge_styles(
     final_layers: List[Dict] = []
     if overview_pmtiles_filename:
         overview_src = f"{source_name}-overview"
-        base_src = f"{source_name}-base"
         sources[overview_src] = {
             "type": "vector",
             "url": f"pmtiles://./{overview_pmtiles_filename}",
         }
-        sources[base_src] = {
-            "type": "vector",
-            "url": f"pmtiles://./{overview_pmtiles_filename}",
-            "maxzoom": pinned_base_zoom,
-        }
 
-        pinned_base_layers: List[Dict] = []
-        routed_layers: List[Dict] = []
         for lyr in consolidated_layers:
             out_lyr = dict(lyr)
             lyr_max = out_lyr.get("maxzoom")
             # Route coarse/overview scales (maxzoom <= overview_max_zoom + 1) to lightweight overview PMTiles
+            # while strictly preserving each scale's exact minzoom/maxzoom (no protruding coarse tile edges).
             if lyr_max is not None and lyr_max <= overview_max_zoom + 1:
                 out_lyr["source"] = overview_src
-                # Pin coarsest land fill layers (no minzoom) on `esri-base` (maxzoom=6) for zero-blank zoom-out.
-                # Exclude marine/sea/bathymetry fills so coarse Z6 ocean tiles never protrude outside coastal edges at Z10+.
-                if out_lyr.get("minzoom") is None and out_lyr.get("type") == "fill":
-                    sl_low = (out_lyr.get("source-layer") or "").lower()
-                    id_low = (out_lyr.get("id") or "").lower()
-                    is_marine = any(
-                        kw in sl_low or kw in id_low
-                        for kw in ("tubuh air laut", "area kedalaman", "kedalaman", "ocean", "sea", "bathymetry")
-                    )
-                    if not is_marine:
-                        base_lyr = dict(out_lyr)
-                        base_lyr["id"] = f"base-z{pinned_base_zoom}/" + out_lyr["id"]
-                        base_lyr["source"] = base_src
-                        base_lyr.pop("minzoom", None)
-                        base_lyr.pop("maxzoom", None)
-                        pinned_base_layers.append(base_lyr)
-                # Keep finest overview scale (e.g. 250K) fill/line layers open as zoom-in underlay
-                if (
-                    out_lyr.get("minzoom") is not None
-                    and lyr_max == overview_max_zoom + 1
-                    and out_lyr.get("type") in ("fill", "line")
-                ):
-                    meta_obj = dict(out_lyr.get("metadata") or {})
-                    meta_obj["vtpk_orig_maxzoom"] = lyr_max
-                    out_lyr["metadata"] = meta_obj
-                    out_lyr.pop("maxzoom", None)
-            routed_layers.append(out_lyr)
-        final_layers = pinned_base_layers + routed_layers
+            final_layers.append(out_lyr)
     else:
         final_layers = consolidated_layers
 

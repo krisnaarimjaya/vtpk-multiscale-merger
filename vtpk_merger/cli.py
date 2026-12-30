@@ -128,7 +128,7 @@ def main(argv=None) -> int:
     p_build.add_argument("--replace-aoi", action="store_true", help="Ganti/update AOI lama secara bersih (menggunakan Border Shadow Table, tanpa duplikasi)")
     p_build.add_argument("--aoi", default=None, help="Override nama AOI secara manual (default: deteksi otomatis dari nama file)")
     p_build.add_argument("--skip-pmtiles", action="store_true", help="Hanya ingest ke master MBTiles & merge assets tanpa ekspor PMTiles")
-    p_build.add_argument("--overview-max-zoom", type=int, default=11, help="Max zoom untuk overview PMTiles anti-blank (default: 11)")
+    p_build.add_argument("--overview-max-zoom", type=int, default=11, help="Max zoom untuk split overview PMTiles (default: 11)")
     p_build.add_argument("--no-overview", action="store_true", help="Jangan buat file *_overview.pmtiles terpisah")
     p_build.add_argument("--export-vtpk", action="store_true", help="Juga ekspor hasil merge ke 1 file Esri .vtpk (siap upload ArcGIS Portal / Pro)")
     p_build.set_defaults(func=_cmd_build)

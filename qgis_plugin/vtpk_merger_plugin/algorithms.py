@@ -147,7 +147,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
         return (
             "Menggabungkan satu atau beberapa file Esri .vtpk (atau folder berisi .vtpk) lintas skala dan lintas wilayah (AOI) "
             "secara inkremental ke dalam Master MBTiles (dengan Border Shadow Table) lalu mengekspor paket web "
-            "PMTiles v3 + Overview PMTiles (Z0–Z11 anti-blank) + consolidated style.json + sprites + fonts, "
+            "PMTiles v3 + Overview PMTiles (Z0–Z11) + consolidated style.json + sprites + fonts, "
             "serta opsional mengekspor kembali ke 1 file Esri .vtpk siap upload ArcGIS Portal / Pro.\n\n"
             "Cara memilih input:\n"
             "- Klik tombol '...' pada 'Input .vtpk File(s) or Folder(s)' -> gunakan 'Add File(s)...' untuk memilih 1 atau beberapa file .vtpk, "
@@ -218,7 +218,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(
             QgsProcessingParameterBoolean(
                 self.EXPORT_OVERVIEW,
-                "Generate Overview PMTiles (Z0–Z11 Anti-Blank + Pinned Z6 Base)",
+                "Generate Split Overview PMTiles (Z0–Z11 lightweight overview archive)",
                 defaultValue=True,
             )
         )
@@ -244,7 +244,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
                 self.WORKERS,
                 "CPU Worker Threads",
                 type=QgsProcessingParameterNumber.Integer,
-                defaultValue=min(os.cpu_count() or 4, 16),
+                defaultValue=min(max((os.cpu_count() or 4) // 2, 2), 8),
                 minValue=1,
                 maxValue=32,
             )
@@ -303,6 +303,7 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
             export_vtpk=export_vtpk,
             log_cb=lambda msg: feedback.pushInfo(msg),
             cancel_cb=lambda: feedback.isCanceled(),
+            progress_pct_cb=lambda pct: feedback.setProgress(int(pct)),
         )
 
         self._result = result
@@ -609,7 +610,12 @@ class VtpkExportVtpkAlgorithm(QgsProcessingAlgorithm):
             title=title,
             max_zoom_limit=(None if max_z < 0 else max_z),
             progress_cb=lambda m: feedback.pushInfo(m),
+            progress_pct_cb=lambda pct: feedback.setProgress(int(pct)),
+            cancel_cb=lambda: feedback.isCanceled(),
         )
+        if stats.get("cancelled"):
+            feedback.pushInfo("[INFO] Ekspor VTPK dibatalkan oleh pengguna.")
+            return {}
         size_mb = stats["vtpk_bytes"] / (1024 * 1024)
         feedback.pushInfo(
             f"[DONE] Esri VTPK selesai: {out_vtpk} ({size_mb:.2f} MB, "

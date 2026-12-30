@@ -117,12 +117,12 @@ def _pack_compact_v2_bundle(tiles: List[Tuple[int, int, bytes]]) -> bytes:
 def _build_tilemap_index(tiles_by_zoom: Dict[int, Set[Tuple[int, int]]], max_zoom: int) -> Dict:
     """
     Build Esri `p12/tilemap/root.json` quadtree presence index (`{"index": ...}`).
+    Capped at depth 10 so root.json stays compact (< 50 KB) even for Z16 datasets.
     """
     if not tiles_by_zoom:
         return {"index": [0, 0, 0, 0]}
 
-    # Cap tilemap recursion to max_zoom (at most 16 to keep JSON compact)
-    cap_z = min(max_zoom, 16)
+    cap_z = min(max_zoom, 10)
     has_desc: Dict[int, Set[Tuple[int, int]]] = {z: set() for z in range(cap_z + 1)}
 
     for z in range(cap_z, 0, -1):
@@ -314,6 +314,8 @@ def export_mbtiles_to_vtpk(
     title: Optional[str] = None,
     max_zoom_limit: Optional[int] = None,
     progress_cb: Optional[Callable[[str], None]] = None,
+    progress_pct_cb: Optional[Callable[[float], None]] = None,
+    cancel_cb: Optional[Callable[[], bool]] = None,
 ) -> Dict:
     """
     Export Master MBTiles + merged style/sprites/fonts to an Esri `.vtpk`
@@ -365,10 +367,17 @@ def export_mbtiles_to_vtpk(
                 "SELECT DISTINCT zoom_level FROM tiles WHERE zoom_level <= ? ORDER BY zoom_level",
                 (max_zoom_limit,),
             ).fetchall()
+            expected_tiles = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM tiles WHERE zoom_level <= ?",
+                    (max_zoom_limit,),
+                ).fetchone()[0]
+            )
         else:
             zoom_rows = conn.execute(
                 "SELECT DISTINCT zoom_level FROM tiles ORDER BY zoom_level"
             ).fetchall()
+            expected_tiles = int(conn.execute("SELECT COUNT(*) FROM tiles").fetchone()[0])
 
         zooms = [int(r[0]) for r in zoom_rows]
         if not zooms:
@@ -383,44 +392,77 @@ def export_mbtiles_to_vtpk(
 
         total_tiles = 0
         total_bundles = 0
+        # Only track tile coordinates up to Z10 for compact tilemap/root.json (saves RAM at Z11-Z16)
         tiles_by_zoom: Dict[int, Set[Tuple[int, int]]] = {}
         resource_info_list: List[str] = []
 
         # Esri VTPK uses ZIP_STORED (uncompressed container; MVT tiles inside bundles are already gzipped)
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
-            # 1. Stream zoom-by-zoom into 128x128 Compact Cache V2 .bundle files
+            # 1. Stream 1 bundle at a time (SQL-ordered by bundle grid) so RAM stays < 30 MB even at Z16
             for z in zooms:
-                z_tiles_set: Set[Tuple[int, int]] = set()
-                bundles_map: Dict[Tuple[int, int], List[Tuple[int, int, bytes]]] = {}
+                if cancel_cb and cancel_cb():
+                    break
                 max_row_idx = (1 << z) - 1
+                track_tilemap = z <= 10
+                z_tm_set: Optional[Set[Tuple[int, int]]] = set() if track_tilemap else None
 
                 cur = conn.execute(
-                    "SELECT tile_column, tile_row, tile_data FROM tiles WHERE zoom_level = ?",
-                    (z,),
+                    "SELECT tile_column, tile_row, tile_data, "
+                    "((? - tile_row) / 128) AS brow, (tile_column / 128) AS bcol "
+                    "FROM tiles WHERE zoom_level = ? "
+                    "ORDER BY brow, bcol",
+                    (max_row_idx, z),
                 )
-                for x, tms_y, data in cur:
-                    y = max_row_idx - tms_y
-                    z_tiles_set.add((x, y))
-                    base_row = (y // _BUNDLE_DIM) * _BUNDLE_DIM
-                    base_col = (x // _BUNDLE_DIM) * _BUNDLE_DIM
-                    bundles_map.setdefault((base_row, base_col), []).append(
-                        (y - base_row, x - base_col, data)
-                    )
 
-                tiles_by_zoom[z] = z_tiles_set
+                cur_key: Optional[Tuple[int, int]] = None
+                cur_bundle_tiles: List[Tuple[int, int, bytes]] = []
+                z_tile_count = 0
                 z_bundles = 0
-                for (base_row, base_col) in sorted(bundles_map.keys()):
-                    bundle_bytes = _pack_compact_v2_bundle(bundles_map[(base_row, base_col)])
+
+                def _flush_bundle(bkey: Tuple[int, int], btiles: List[Tuple[int, int, bytes]]) -> None:
+                    nonlocal z_bundles
+                    base_row = bkey[0] * _BUNDLE_DIM
+                    base_col = bkey[1] * _BUNDLE_DIM
+                    bundle_bytes = _pack_compact_v2_bundle(btiles)
                     entry_name = f"p12/tile/L{z:02d}/R{base_row:04x}C{base_col:04x}.bundle"
                     zf.writestr(entry_name, bundle_bytes)
                     z_bundles += 1
 
-                total_tiles += len(z_tiles_set)
+                for x, tms_y, data, brow, bcol in cur:
+                    if cancel_cb and cancel_cb():
+                        break
+                    y = max_row_idx - tms_y
+                    if z_tm_set is not None:
+                        z_tm_set.add((x, y))
+                    key = (brow, bcol)
+                    if cur_key is not None and key != cur_key:
+                        _flush_bundle(cur_key, cur_bundle_tiles)
+                        cur_bundle_tiles.clear()
+                        if progress_pct_cb and expected_tiles > 0:
+                            progress_pct_cb(min(95.0, ((total_tiles + z_tile_count) / expected_tiles) * 95.0))
+                    cur_key = key
+                    cur_bundle_tiles.append((y - brow * _BUNDLE_DIM, x - bcol * _BUNDLE_DIM, data))
+                    z_tile_count += 1
+
+                if cur_key is not None and cur_bundle_tiles and not (cancel_cb and cancel_cb()):
+                    _flush_bundle(cur_key, cur_bundle_tiles)
+                    cur_bundle_tiles.clear()
+
+                if z_tm_set is not None:
+                    tiles_by_zoom[z] = z_tm_set
+                total_tiles += z_tile_count
                 total_bundles += z_bundles
+                if progress_pct_cb and expected_tiles > 0:
+                    progress_pct_cb(min(95.0, (total_tiles / expected_tiles) * 95.0))
                 if progress_cb:
                     progress_cb(
-                        f"    ... VTPK L{z:02d}: {len(z_tiles_set):,} tiles -> {z_bundles} bundle(s)"
+                        f"    ... VTPK L{z:02d}: {z_tile_count:,} tiles -> {z_bundles} bundle(s)"
                     )
+
+            if cancel_cb and cancel_cb():
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+                return {"cancelled": True}
 
             # 2. Build & write Esri tilemap/root.json
             tilemap_obj = _build_tilemap_index(tiles_by_zoom, max_zoom)

@@ -3,10 +3,10 @@ name=VTPK Multi-Scale Merger
 qgisMinimumVersion=3.28
 qgisMaximumVersion=3.99
 description=Convert & merge multi-scale / multi-region Esri VTPK files incrementally into PMTiles v3, MBTiles, and merged Esri VTPK (ArcGIS Portal/Pro), with auto-LOD detection, Border Shadow Table AOI updates, and built-in MapLibre preview.
-version=1.1.0
+version=1.1.1
 author=krisnaarimjaya
 email=krisnaarimjaya@gmail.com
-about=VTPK Multi-Scale Merger is a zero-heavy-dependency QGIS Processing plugin & CLI toolkit for merging Esri Vector Tile Packages (.vtpk, Compact Cache V2) across multiple map scales (e.g. 1000K to 5K) and multiple administrative regions/AOIs into a single cloud-optimized PMTiles v3 archive ready for MapLibre GL JS. Features include: streaming .bundle extraction with multi-CPU parallel processing, pure-Python MVT v2 Protobuf border tile merging (no seam/cut-off across neighboring regions), incremental Master MBTiles staging store with Border Shadow Table for clean AOI replacements without feature duplication, lossless MapLibre style.json layer consolidation (match expressions), 1x/@2x sprite atlas stitching, font glyph extraction, 3-tier anti-blank PMTiles architecture (pinned Z6 GPU base + lightweight Z0-Z11 overview PMTiles + full detail PMTiles), and 1-click embedded Range-Request MapLibre GL JS browser preview.
+about=VTPK Multi-Scale Merger is a zero-heavy-dependency QGIS Processing plugin & CLI toolkit for converting and merging Esri Vector Tile Packages (.vtpk, Compact Cache V2) across multiple map scales and regions/AOIs into cloud-optimized PMTiles v3 (MapLibre GL JS), incremental Master MBTiles, and merged Esri VTPK archives (ArcGIS Portal / Pro). Features include: automatic LOD/zoom detection for any VTPK, streaming .bundle extraction with multi-CPU parallel processing, pure-Python MVT v2 Protobuf border tile merging, incremental Master MBTiles staging with Border Shadow Table for clean AOI replacements, lossless MapLibre style.json layer consolidation, 1x/@2x sprite atlas stitching, font glyph extraction, lightweight split overview PMTiles (Z0-Z11), automatic QGIS Canvas cartographic styling, and 1-click embedded Range-Request MapLibre GL JS browser preview.
 tracker=https://github.com/krisnaarimjaya/vtpk-multiscale-merger/issues
 repository=https://github.com/krisnaarimjaya/vtpk-multiscale-merger
 homepage=https://github.com/krisnaarimjaya/vtpk-multiscale-merger
@@ -17,7 +17,12 @@ experimental=False
 deprecated=False
 supportsQt6=True
 hasProcessingProvider=yes
-changelog=1.1.0:
+changelog=1.1.1:
+  - Fixed protruding coarse tile edges along coastlines/regional borders by strictly preserving exact non-overlapping minzoom/maxzoom on all scales (removed base-z6 duplicate underlay & open-maxzoom override while keeping lightweight split overview PMTiles Z0-Z11).
+  - Upgraded Esri .vtpk exporter to low-RAM 1-bundle streaming (< 30 MB RAM at Z16) with cancellation support and compact tilemap/root.json.
+  - Added real 0-100% progress bar updates across all pipeline stages and smoother default worker thread count for QGIS GUI responsiveness.
+  - Replaced internal 'Anti-Blank' wording with standard 'Split Overview PMTiles (Z0-Z11)' terminology across UI and docs.
+1.1.0:
   - Added Automatic LOD/Zoom Detection from VTPK archive metadata (actual .bundle zooms & p12/root.json minLOD/maxLOD) so any generic/international .vtpk works out-of-the-box without requiring scale naming conventions, preserving original layer zoom bounds.
   - Added pure-Python Esri VTPK (.vtpk, Compact Cache V2) Exporter (`vtpk_writer.py`) generating ArcGIS Portal / ArcGIS Enterprise / ArcGIS Pro compatible packages (128x128 .bundle, quadtree tilemap/root.json, single-source Esri style, sprites, fonts, item.pkinfo, iteminfo.xml).
   - Added 'Export Merged Esri VTPK (.vtpk)' option to the main Merge algorithm and a new 'Export Esri VTPK (.vtpk) from Master MBTiles' Processing algorithm (plus CLI `--export-vtpk` and `export-vtpk`).

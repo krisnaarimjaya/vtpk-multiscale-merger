@@ -17,7 +17,7 @@
                                       ├── <name>.pmtiles            (Full Z0–Z16 for MapLibre / CDN)
                                       ├── <name>_overview.pmtiles   (Z0–Z11, ~23 MB, no leaf dir)
                                       ├── <name>.vtpk               (Optional merged Esri VTPK for ArcGIS Portal / Pro)
-                                      ├── style.json                (Consolidated 3-tier anti-blank for MapLibre)
+                                      ├── style.json                (Consolidated web style with overview routing)
                                       ├── style_esri.json           (Unconsolidated native style for QGIS & Esri VTPK)
                                       ├── sprites/                  (Stitched 1x & @2x atlases)
                                       └── fonts/                    (Glyph .pbf stacks)
@@ -87,7 +87,7 @@ location /tiles/ {
 }
 ```
 
-In your custom MapLibre GL JS app, register `pmtiles.Protocol()` and configure `maxTileCacheZoomLevels: 20` so the pinned Z6 base (`esri-base`) and `Z0–Z11` overview tiles stay in RAM for smooth two-way zoom transitions:
+In your custom MapLibre GL JS app, register `pmtiles.Protocol()` and configure `maxTileCacheZoomLevels: 20` so low/mid-zoom overview tiles stay cached in RAM for responsive zoom transitions:
 ```js
 const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol("pmtiles", protocol.tile);
