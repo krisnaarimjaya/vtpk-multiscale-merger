@@ -13,7 +13,7 @@ All notable changes to **VTPK Multi-Scale Merger** will be documented in this fi
 ### Improved
 - **Real 0–100% QGIS Progress Bar & Smoother GUI (`pipeline.py`, `algorithms.py`)**:
   - Wired `feedback.setProgress(...)` across ingest (per-bundle), style/assets, PMTiles export, and VTPK export stages.
-  - Lowered default QGIS GUI worker threads to `min(max(cpu_count // 2, 2), 8)` to prevent Qt GUI starvation (`Not Responding`) on large multi-GB builds.
+  - Lowered default QGIS GUI worker threads to `4` and added brief GIL yields at startup and between bundle chunks to prevent Qt GUI starvation (`Not Responding`) on large multi-GB builds.
 - **Cleaner International Terminology (`viewer/index.html`, `README.md`, `docs/USER_GUIDE.md`, `algorithms.py`, `metadata.txt`)**:
   - Replaced internal *"Anti-Blank"* phrasing with standard **Split Overview PMTiles (`Z0–Z11`)** terminology.
 
