@@ -325,6 +325,7 @@ def merge_styles(
     """
     os.makedirs(output_dir, exist_ok=True)
     style_path = os.path.join(output_dir, "style.json")
+    esri_style_path = os.path.join(output_dir, "style_esri.json")
 
     # Sort coarsest -> finest so layer stacking is deterministic
     ordered = sorted(vtpk_entries, key=lambda item: (item[1].order, item[0]))
@@ -334,12 +335,12 @@ def merge_styles(
     seen_raw_ids = set()
     vector_layer_zooms: Dict[str, Tuple[int, int]] = {}
 
-    # Load existing style.json layers if present (for incremental additions),
-    # skipping derived `base-z*/` layers and restoring original raw layer IDs from `metadata`
-    # so previously consolidated layers are NEVER duplicated on subsequent batches.
-    if os.path.isfile(style_path):
+    # Load existing unconsolidated layers from style_esri.json first (preferred for incremental runs),
+    # falling back to style.json if style_esri.json is not yet present.
+    seed_path = esri_style_path if os.path.isfile(esri_style_path) else style_path
+    if os.path.isfile(seed_path):
         try:
-            with open(style_path, "r", encoding="utf-8") as f:
+            with open(seed_path, "r", encoding="utf-8") as f:
                 existing_style = json.load(f)
             for rid in (existing_style.get("metadata") or {}).get("raw_layer_ids", []):
                 seen_raw_ids.add(rid)
@@ -349,7 +350,6 @@ def merge_styles(
                     continue
                 if lid not in seen_layer_ids:
                     seen_layer_ids.add(lid)
-                    # Strip ` (+N merged)` suffix as fallback if metadata was absent
                     base_lid = lid.split(" (+", 1)[0]
                     seen_raw_ids.add(lid)
                     seen_raw_ids.add(base_lid)
@@ -396,6 +396,31 @@ def merge_styles(
                     vector_layer_zooms[sl] = (min(cur_min, rule.min_zoom), max(cur_max, rule.max_zoom))
                 else:
                     vector_layer_zooms[sl] = (rule.min_zoom, rule.max_zoom)
+
+    # Write unconsolidated Esri/QGIS-native style (single source 'esri', exact ["==", "_symbol", N] filters)
+    # for 100% compatibility with QGIS QgsMapBoxGlStyleConverter and ArcGIS Portal / Pro .vtpk export.
+    esri_style_obj: Dict = {
+        "version": 8,
+        "name": "Merged Multi-Scale VTPK Basemap (Esri / QGIS Native)",
+        "metadata": {
+            "raw_layer_ids": sorted(seen_raw_ids),
+        },
+        "sprite": "./sprites/sprite",
+        "glyphs": "./fonts/{fontstack}/{range}.pbf",
+        "sources": {
+            source_name: {
+                "type": "vector",
+                "bounds": [round(b, 6) for b in bounds] if bounds else [-180, -85.0511, 180, 85.0511],
+                "minzoom": 0,
+                "maxzoom": 19,
+                "scheme": "xyz",
+                "url": "../../",
+            }
+        },
+        "layers": merged_layers,
+    }
+    with open(esri_style_path, "w", encoding="utf-8") as f:
+        json.dump(esri_style_obj, f, ensure_ascii=False, indent=2)
 
     consolidated_layers = consolidate_style_layers(merged_layers)
 

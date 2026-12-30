@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from qgis.PyQt.QtGui import QImage
 from qgis.core import (
+    QgsMapBoxGlStyleConversionContext,
+    QgsMapBoxGlStyleConverter,
     QgsProcessing,
     QgsProcessingAlgorithm,
     QgsProcessingException,
@@ -29,14 +33,84 @@ from .vtpk_merger.pmtiles_writer import export_mbtiles_to_pmtiles
 from .vtpk_merger.vtpk_writer import export_mbtiles_to_vtpk
 
 
-def _load_mbtiles_to_qgis(mbtiles_path: str, layer_name: str) -> bool:
-    """Safely load an MBTiles vector tile layer into the active QGIS project (call on main thread)."""
+def _apply_mapbox_style_to_layer(
+    layer: QgsVectorTileLayer,
+    output_dir: Optional[str],
+    feedback=None,
+) -> bool:
+    """
+    Convert merged Esri/Mapbox GL style (`style_esri.json` or `style.json`) + local sprites
+    into native QGIS Vector Tile symbology & labeling via QgsMapBoxGlStyleConverter.
+    """
+    if not output_dir or not os.path.isdir(output_dir):
+        return False
+
+    style_candidates = [
+        os.path.join(output_dir, "style_esri.json"),
+        os.path.join(output_dir, "style.json"),
+    ]
+    style_path = next((p for p in style_candidates if os.path.isfile(p)), None)
+    if not style_path:
+        return False
+
+    try:
+        with open(style_path, "r", encoding="utf-8") as f:
+            style_dict = json.load(f)
+
+        ctx = QgsMapBoxGlStyleConversionContext()
+        ctx.setLayerId(layer.id())
+
+        # Load local sprite atlas (prefer 1x sprite.png/json; fallback to @2x)
+        sprites_dir = os.path.join(output_dir, "sprites")
+        for suffix in ("", "@2x"):
+            s_png = os.path.join(sprites_dir, f"sprite{suffix}.png")
+            s_json = os.path.join(sprites_dir, f"sprite{suffix}.json")
+            if os.path.isfile(s_png) and os.path.isfile(s_json):
+                img = QImage(s_png)
+                if not img.isNull():
+                    with open(s_json, "r", encoding="utf-8") as sf:
+                        sprite_defs = json.load(sf)
+                    ctx.setSprites(img, sprite_defs)
+                    break
+
+        converter = QgsMapBoxGlStyleConverter()
+        res = converter.convert(style_dict, ctx)
+        if res == QgsMapBoxGlStyleConverter.Success:
+            if converter.renderer() is not None:
+                layer.setRenderer(converter.renderer())
+            if converter.labeling() is not None:
+                layer.setLabeling(converter.labeling())
+            layer.triggerRepaint()
+            return True
+        elif feedback:
+            feedback.pushWarning(f"[QGIS] Gagal konversi style otomatis: {converter.errorMessage()}")
+    except Exception as exc:
+        if feedback:
+            feedback.pushWarning(f"[QGIS] Peringatan saat menerapkan style kartografi: {exc}")
+    return False
+
+
+def _load_mbtiles_to_qgis(
+    mbtiles_path: str,
+    layer_name: str,
+    output_dir: Optional[str] = None,
+    feedback=None,
+) -> bool:
+    """Safely load an MBTiles vector tile layer into QGIS with cartographic style applied (main thread)."""
     if not mbtiles_path or not os.path.isfile(mbtiles_path):
         return False
     norm_path = mbtiles_path.replace("\\", "/")
     uri = f"type=mbtiles&url={norm_path}"
     layer = QgsVectorTileLayer(uri, layer_name)
     if layer.isValid():
+        styled = _apply_mapbox_style_to_layer(layer, output_dir, feedback=feedback)
+        if styled:
+            # Save sidecar .qml alongside .mbtiles so reopening the MBTiles later keeps its cartography
+            qml_path = os.path.splitext(mbtiles_path)[0] + ".qml"
+            try:
+                layer.saveNamedStyle(qml_path)
+            except Exception:
+                pass
         QgsProject.instance().addMapLayer(layer)
         return True
     return False
@@ -247,9 +321,14 @@ class VtpkBuildAlgorithm(QgsProcessingAlgorithm):
             return {}
 
         if getattr(self, "_load_to_qgis", False) and res.get("master_mbtiles"):
-            ok = _load_mbtiles_to_qgis(res["master_mbtiles"], f"{self._base_name} (MBTiles)")
+            ok = _load_mbtiles_to_qgis(
+                res["master_mbtiles"],
+                f"{self._base_name} (MBTiles)",
+                output_dir=self._output_dir,
+                feedback=feedback,
+            )
             if ok:
-                feedback.pushInfo(f"[QGIS] Layer berhasil dimuat ke Canvas: {res['master_mbtiles']}")
+                feedback.pushInfo(f"[QGIS] Layer + kartografi style berhasil dimuat ke Canvas: {res['master_mbtiles']}")
 
         if getattr(self, "_open_browser", False) and res.get("pmtiles_path"):
             viewer_dir = os.path.join(os.path.dirname(__file__), "viewer")

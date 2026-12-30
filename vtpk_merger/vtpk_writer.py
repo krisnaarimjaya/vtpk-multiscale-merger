@@ -326,9 +326,13 @@ def export_mbtiles_to_vtpk(
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
 
-    # Auto-locate style/sprites/fonts alongside style_path or vtpk_path if not passed explicitly
+    # Auto-locate style/sprites/fonts alongside style_path or vtpk_path.
+    # Prefer unconsolidated `style_esri.json` (100% native Esri filters) over consolidated `style.json`.
     assets_base = os.path.dirname(os.path.abspath(style_path)) if style_path else out_dir
-    if style_path is None:
+    esri_cand = os.path.join(assets_base, "style_esri.json")
+    if os.path.isfile(esri_cand):
+        style_path = esri_cand
+    elif style_path is None:
         cand = os.path.join(assets_base, "style.json")
         if os.path.isfile(cand):
             style_path = cand
