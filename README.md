@@ -30,13 +30,14 @@
 5. **Dual Export: Cloud-Optimized PMTiles v3 + Merged Esri `.vtpk` (ArcGIS Portal / Pro)**:
    - Export to **PMTiles v3** (for MapLibre GL JS, static cloud hosting, Martin, TileServer GL) AND/OR back to a **single merged Esri `.vtpk`** (Compact Cache V2 with quadtree `tilemap/root.json`, single-source style, sprites, fonts, `esriinfo/` XML) ready for direct upload to **ArcGIS Portal / ArcGIS Enterprise** or **ArcGIS Pro**.
 
-6. **QGIS 3.28 – 3.44+ Processing Plugin & 1-Click MapLibre Browser Preview**:
-   - 5 Processing Toolbox algorithms:
+6. **QGIS 3.28 – 3.44+ Processing Plugin, Auto-Styled Canvas & 1-Click MapLibre Preview**:
+   - 5 Processing Toolbox algorithms with a **unified multi-file / folder `.vtpk` input selector**:
      - `Merge / Update VTPK to PMTiles & MBTiles` *(with optional `.vtpk` export)*
      - `Export PMTiles v3 from Master MBTiles`
      - `Export Esri VTPK (.vtpk) from Master MBTiles`
      - `Preview Merged Output in Browser (MapLibre GL JS)`
      - `Inspect Master MBTiles Status & Ingest History`
+   - **Automatic QGIS Canvas Cartographic Styling**: Auto-loaded MBTiles layers automatically receive native QGIS symbology, sprites, and labels converted from `style_esri.json` (plus a saved `.qml` sidecar).
    - Built-in **embedded HTTP Range-Request server** inside QGIS (auto-selects a free localhost port) to preview your merged output directly in Chrome/Edge with Esri orientation basemaps.
 
 ---

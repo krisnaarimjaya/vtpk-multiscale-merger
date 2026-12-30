@@ -12,6 +12,13 @@ All notable changes to **VTPK Multi-Scale Merger** will be documented in this fi
   - Exports Master MBTiles + merged style, sprites (1x/@2x), and fonts back into a **single merged Esri `.vtpk`** archive ready for direct upload to **ArcGIS Portal / ArcGIS Enterprise** or opening in **ArcGIS Pro**.
   - Generates standard 128×128 Compact Cache V2 `.bundle` files (`ZIP_STORED`, Zip64-capable), recursive quadtree `p12/tilemap/root.json`, single-source `p12/resources/styles/root.json`, `p12/root.json`, `p12/metadata.json`, `p12/resources/info/root.json`, `esriinfo/item.pkinfo`, and `esriinfo/iteminfo.xml`.
   - Exposed in CLI (`build --export-vtpk` and `export-vtpk`) and QGIS Processing Toolbox (`Export Merged Esri VTPK` option + dedicated `Export Esri VTPK (.vtpk) from Master MBTiles` algorithm).
+- **Automatic QGIS Canvas Cartographic Styling (`style_merger.py`, `algorithms.py`)**:
+  - Automatically generates an unconsolidated Esri/QGIS-native style (`style_esri.json`) alongside the consolidated MapLibre web `style.json` (also used by `vtpk_writer.py` for maximum ArcGIS Portal / Pro compatibility).
+  - Auto-applies symbology, local sprite atlases, and labels directly to auto-loaded MBTiles layers in QGIS Canvas via `QgsMapBoxGlStyleConverter`, and saves a `<name>_master.qml` sidecar style file for future QGIS sessions.
+
+### Changed
+- **Unified QGIS Input Selector (`algorithms.py`)**:
+  - Replaced separate `Input Folder` and `Single .vtpk File` parameters with a single native `QgsProcessingParameterMultipleLayers` (`Input .vtpk File(s) or Folder(s)`), allowing users to select 1 file, multiple `.vtpk` files, or entire directories from one dialog.
 
 ## [1.0.0] - 2026-12-29
 

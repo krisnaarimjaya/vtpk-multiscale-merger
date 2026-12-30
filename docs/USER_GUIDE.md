@@ -13,10 +13,12 @@
                                             (Border Shadow Table for clean Replace AOI)
                                                       │
                                                       ▼
-                                   [Web Publish Directory (Static Hosting / CDN)]
-                                      ├── <name>.pmtiles            (Full Z0–Z16)
+                                   [Output / Publish Directory]
+                                      ├── <name>.pmtiles            (Full Z0–Z16 for MapLibre / CDN)
                                       ├── <name>_overview.pmtiles   (Z0–Z11, ~23 MB, no leaf dir)
-                                      ├── style.json                (Consolidated 3-tier anti-blank)
+                                      ├── <name>.vtpk               (Optional merged Esri VTPK for ArcGIS Portal / Pro)
+                                      ├── style.json                (Consolidated 3-tier anti-blank for MapLibre)
+                                      ├── style_esri.json           (Unconsolidated native style for QGIS & Esri VTPK)
                                       ├── sprites/                  (Stitched 1x & @2x atlases)
                                       └── fonts/                    (Glyph .pbf stacks)
 ```
@@ -41,21 +43,26 @@ To customize zoom boundaries, pass `--scale-config custom_scales.json` in CLI:
 }
 ```
 
+> **Automatic LOD Detection (International / Generic VTPKs)**: If a `.vtpk` filename does not match any scale key (`1000K`–`5K` or custom JSON), the engine automatically detects its `(min_zoom, max_zoom)` from the actual `.bundle` levels (falling back to `p12/root.json` `minLOD`/`maxLOD`) and preserves each layer's original `minzoom`/`maxzoom`.
+
 ---
 
 ## 2. Using the QGIS Plugin
 
 1. Open **Plugins → VTPK Multi-Scale Merger** or **Processing Toolbox → VTPK Multi-Scale Merger**.
-2. Choose one of the 4 tools:
+2. Choose one of the 5 tools:
    - **Merge / Update VTPK to PMTiles & MBTiles**:
-     - Provide either **Input Folder** (batch) or **Single `.vtpk` File** (single-AOI update or quick test).
+     - Click `...` on **Input `.vtpk` File(s) or Folder(s)** → use **Add File(s)...** (1 or multiple `.vtpk` files) or **Add Directory...** (entire folder).
      - Set **Output Web Directory** and **Output Base Name** (e.g. `sulawesi`).
      - *(Recommended for production)* Set **Master Staging MBTiles Path** to a separate folder (e.g. `D:\staging\sulawesi_master.mbtiles`) so your Output Web Directory contains only web-ready files.
      - Choose **Ingest / Update Mode**:
        - `Append / Incremental` — skips already-ingested VTPKs and merges new AOIs seamlessly.
        - `Replace / Update Existing AOI` — deletes old interior tiles for that AOI, restores shared border tiles from the Border Shadow Table, and cleanly re-merges the revised VTPK.
        - `Force Re-ingest` — re-processes all input files.
+     - *(Optional)* Check **Export Merged Esri VTPK (`.vtpk` for ArcGIS Portal / ArcGIS Pro)** to also output `<name>.vtpk`.
+     - When **Auto-load Master MBTiles layer into QGIS Canvas** is enabled, the plugin automatically converts `style_esri.json` + local sprites into native QGIS symbology/labeling and saves a `<name>_master.qml` sidecar file.
    - **Export PMTiles v3 from Master MBTiles**: Standalone export (set `Max Zoom Limit = 11` for overview or `-1` for all zooms).
+   - **Export Esri VTPK (`.vtpk`) from Master MBTiles**: Standalone export of Master MBTiles + merged `style_esri.json`, `sprites/`, and `fonts/` into a single Compact Cache V2 `.vtpk` ready for ArcGIS Portal / ArcGIS Enterprise / ArcGIS Pro.
    - **Preview Merged Output in Browser (MapLibre GL JS)**: Select any existing output folder containing `style.json` & `*.pmtiles` to launch the embedded Range-Request server and preview in Chrome/Edge with zero new disk usage.
    - **Inspect Master MBTiles Status & Ingest History**: View tile counts, zoom range, bounds, Border Shadow Table entries, and full ingest log.
 
@@ -107,7 +114,7 @@ const map = new maplibregl.Map({
 3. Commit and push to GitHub:
    ```bat
    git add .
-   git commit -m "Release v1.0.0"
-   git tag v1.0.0
+   git commit -m "Release v1.1.0"
+   git tag v1.1.0
    git push origin main --tags
    ```
