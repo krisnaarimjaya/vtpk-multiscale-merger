@@ -184,7 +184,7 @@
     // ATAU uji langsung via parameter URL:
     //   ?base=https://storage.googleapis.com/<NAMA-BUCKET>/sulawesi/
     // =========================================================================
-    const DEFAULT_GCS_BASE_URL = "https://storage.googleapis.com/YOUR-GCS-BUCKET/sulawesi/";
+    const DEFAULT_GCS_BASE_URL = "https://storage.googleapis.com/rbi-sulawesi-pmtiles-demo/sulawesi/";
 
     const urlParams = new URLSearchParams(window.location.search);
     const rawBase = (urlParams.get("base") || DEFAULT_GCS_BASE_URL).trim();
