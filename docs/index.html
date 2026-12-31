@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Demo — Multi-Scale Vector Tile Basemap (PMTiles v3 + GCS + MapLibre)</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.90);
+      color: #f8fafc;
+      padding: 14px 16px;
+      border-radius: 10px;
+      width: 315px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      font-size: 13px;
+    }
+    .hud h1 { font-size: 15px; font-weight: 700; margin-bottom: 3px; color: #38bdf8; }
+    .hud-subtitle { font-size: 11px; color: #94a3b8; margin-bottom: 10px; line-height: 1.35; }
+    .hud-row { display: flex; justify-content: space-between; margin: 5px 0; align-items: center; }
+    .hud-label { color: #94a3b8; }
+    .hud-val { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 600; color: #f1f5f9; }
+    .scale-badge {
+      display: inline-block;
+      background: #0284c7;
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .status-ok { color: #4ade80; }
+    .status-warn { color: #fbbf24; }
+    .status-err { color: #f87171; }
+    .section { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.2); }
+    .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 6px; }
+    select {
+      width: 100%;
+      background: rgba(30, 41, 59, 0.95);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .presets button {
+      background: rgba(51, 65, 85, 0.9);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .presets button:hover { background: #0284c7; border-color: #38bdf8; }
+    .license-box {
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      background: rgba(30, 41, 59, 0.75);
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .license-box a { color: #38bdf8; text-decoration: none; }
+    .license-box a:hover { text-decoration: underline; }
+    .banner {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.95);
+      color: #f8fafc;
+      padding: 12px 18px;
+      border-radius: 10px;
+      display: none;
+      font-size: 12px;
+      max-width: 640px;
+      line-height: 1.5;
+      border: 1px solid #f59e0b;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .banner code {
+      background: rgba(51, 65, 85, 0.9);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #fde68a;
+    }
+    @media (max-width: 600px) {
+      .hud { width: calc(100% - 24px); max-height: 55vh; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="hud">
+    <h1>Multi-Scale RBI Vector Tiles</h1>
+    <div class="hud-subtitle">Case Study: PMTiles v3 on Google Cloud Storage + GitHub Pages (1000K–5K)</div>
+
+    <div class="hud-row">
+      <span class="hud-label">Status PMTiles:</span>
+      <span id="pmtiles-status" class="hud-val">Memuat...</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-label">Zoom:</span>
+      <span class="hud-val" id="zoom-val">-</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-label">Skala Aktif:</span>
+      <span class="scale-badge" id="scale-val">-</span>
+    </div>
+    <div class="hud-row">
+      <span class="hud-label">Koordinat:</span>
+      <span class="hud-val" id="coord-val">-</span>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Basemap Orientasi</div>
+      <select id="basemap-select">
+        <option value="esri-gray" selected>Esri Light Gray Canvas</option>
+        <option value="esri-topo">Esri World Topographic</option>
+        <option value="esri-imagery">Esri World Imagery (Satelit)</option>
+        <option value="esri-street">Esri World Street Map</option>
+        <option value="none">Tanpa Basemap (Polos)</option>
+      </select>
+      <label class="toggle-row">
+        <input type="checkbox" id="toggle-rbi" checked />
+        <span>Tampilkan Vector Tile RBI (1000K–5K)</span>
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Lokasi Uji Cepat (Sulawesi)</div>
+      <div class="presets">
+        <button onclick="fly(120.5, -2.5, 6.5)">Sulawesi (1000K)</button>
+        <button onclick="fly(119.52, -5.59, 10.9)">Takalar (250K)</button>
+        <button onclick="fly(119.43, -5.14, 15.5)">Makassar (5K)</button>
+        <button onclick="fly(119.87, -0.89, 15.5)">Palu (5K)</button>
+        <button onclick="fly(120.75, -2.35, 13.5)">Batas Sulsel–Sulteng (25K)</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Lisensi &amp; Atribusi Data</div>
+      <div class="license-box">
+        <b>Data Peta Dasar:</b> Peta Rupabumi Indonesia (RBI) &copy; <b>Badan Informasi Geospasial (BIG)</b>.
+        Ditampilkan khusus untuk <b>demonstrasi teknis &amp; studi kasus</b> publikasi <i>vector tile</i> berbasis cloud (PMTiles v3), bukan layanan produksi resmi BIG.<br />
+        <b>Kode &amp; Plugin:</b> <a href="https://github.com/krisnaarimjaya/vtpk-multiscale-merger" target="_blank" rel="noopener">vtpk-multiscale-merger</a> (GNU GPL v3.0) &bull;
+        <a href="https://github.com/krisnaarimjaya/vtpk-multiscale-merger/blob/main/docs/STIG_CLOUD_DEMO.md" target="_blank" rel="noopener">Dokumentasi &amp; Estimasi Biaya</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="info-banner" class="banner"></div>
+
+  <script>
+    // =========================================================================
+    // KONFIGURASI GOOGLE CLOUD STORAGE (GCS) BUCKET
+    // Ganti URL default di bawah dengan URL bucket GCS publik Anda setelah upload,
+    // ATAU uji langsung via parameter URL:
+    //   ?base=https://storage.googleapis.com/<NAMA-BUCKET>/sulawesi/
+    // =========================================================================
+    const DEFAULT_GCS_BASE_URL = "https://storage.googleapis.com/YOUR-GCS-BUCKET/sulawesi/";
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const rawBase = (urlParams.get("base") || DEFAULT_GCS_BASE_URL).trim();
+    const ASSETS_BASE = rawBase.endsWith("/") ? rawBase : rawBase + "/";
+
+    const ESRI_BASEMAPS = {
+      "esri-gray": "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      "esri-topo": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      "esri-imagery": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      "esri-street": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+    };
+
+    const protocol = new pmtiles.Protocol();
+    maplibregl.addProtocol("pmtiles", protocol.tile);
+
+    let map;
+    let rbiLayerIds = [];
+
+    function showBanner(html) {
+      const el = document.getElementById("info-banner");
+      el.innerHTML = html;
+      el.style.display = "block";
+    }
+
+    function getActiveScale(z) {
+      if (z < 9) return "RBI 1000K (Z0–Z8)";
+      if (z < 10) return "RBI 500K (Z9)";
+      if (z < 12) return "RBI 250K (Z10–Z11)";
+      if (z < 13) return "RBI 50K (Z12)";
+      if (z < 15) return "RBI 25K (Z13–Z14)";
+      return "RBI 5K (Z15–Z16+)";
+    }
+
+    window.fly = function(lon, lat, zoom) {
+      if (map) map.flyTo({ center: [lon, lat], zoom, speed: 1.4 });
+    };
+
+    function initBaseMapOnly(statusText, bannerHtml) {
+      const statusEl = document.getElementById("pmtiles-status");
+      statusEl.textContent = statusText;
+      statusEl.className = "status-warn";
+      showBanner(bannerHtml);
+
+      map = new maplibregl.Map({
+        container: "map",
+        style: {
+          version: 8,
+          sources: {
+            "esri-gray": {
+              type: "raster",
+              tiles: [ESRI_BASEMAPS["esri-gray"]],
+              tileSize: 256,
+              attribution: "Tiles &copy; Esri"
+            }
+          },
+          layers: [{ id: "basemap-esri-gray", type: "raster", source: "esri-gray" }]
+        },
+        center: [120.5, -2.5],
+        zoom: 6.5,
+        maxZoom: 19,
+        attributionControl: false
+      });
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 150, unit: "metric" }), "bottom-left");
+      map.addControl(
+        new maplibregl.AttributionControl({
+          compact: false,
+          customAttribution: "Demo Studi Kasus PMTiles v3 | Data RBI &copy; Badan Informasi Geospasial (BIG)"
+        }),
+        "bottom-right"
+      );
+    }
+
+    async function init() {
+      const statusEl = document.getElementById("pmtiles-status");
+
+      if (ASSETS_BASE.includes("YOUR-GCS-BUCKET")) {
+        initBaseMapOnly(
+          "Menunggu URL Bucket GCS",
+          "<b>Bucket Google Cloud Storage belum dikonfigurasi.</b><br/>" +
+            "Unggah isi folder <code>output/</code> ke bucket GCS Anda menggunakan <code>scripts/deploy_gcs.ps1</code>, " +
+            "lalu ubah <code>DEFAULT_GCS_BASE_URL</code> di <code>docs/index.html</code> atau buka URL dengan parameter:<br/>" +
+            "<code>?base=https://storage.googleapis.com/&lt;NAMA-BUCKET&gt;/sulawesi/</code>"
+        );
+        return;
+      }
+
+      const styleUrl = ASSETS_BASE + "style.json";
+      let res;
+      try {
+        res = await fetch(styleUrl);
+      } catch (err) {
+        initBaseMapOnly(
+          "Gagal akses GCS / CORS",
+          "<b>Tidak dapat mengakses <code>" + styleUrl + "</code></b> (" + err.message + ").<br/>" +
+            "Pastikan bucket GCS bersifat publik (<code>allUsers:objectViewer</code>) dan kebijakan CORS (<code>docs/gcs_cors.json</code>) sudah diterapkan."
+        );
+        return;
+      }
+
+      if (!res.ok) {
+        initBaseMapOnly(
+          "HTTP " + res.status,
+          "<b>Gagal memuat <code>" + styleUrl + "</code> (HTTP " + res.status + ").</b><br/>" +
+            "Periksa kembali URL bucket GCS dan pastikan <code>style.json</code> sudah diunggah."
+        );
+        return;
+      }
+
+      const style = await res.json();
+      style.sprite = ASSETS_BASE + "sprites/sprite";
+      style.glyphs = ASSETS_BASE + "fonts/{fontstack}/{range}.pbf";
+
+      const seenArchives = new Map();
+      let mainHeader = null;
+      for (const [srcName, srcCfg] of Object.entries(style.sources || {})) {
+        if (srcCfg.url && srcCfg.url.startsWith("pmtiles://")) {
+          const rel = srcCfg.url.replace(/^pmtiles:\/\/(\.\/)?/, "");
+          const httpUrl = ASSETS_BASE + rel;
+          srcCfg.url = "pmtiles://" + httpUrl;
+          if (!seenArchives.has(httpUrl)) {
+            try {
+              const archive = new pmtiles.PMTiles(httpUrl);
+              const hdr = await archive.getHeader();
+              protocol.add(archive);
+              seenArchives.set(httpUrl, hdr);
+              if (srcName === "esri" || !mainHeader) mainHeader = hdr;
+            } catch (err) {
+              statusEl.textContent = "Range Request Gagal";
+              statusEl.className = "status-err";
+              showBanner(
+                "<b>PMTiles HTTP Range Request gagal (" + err.message + ").</b><br/>" +
+                  "Pastikan CORS bucket GCS mengizinkan header <code>Range</code> dan mengekspos <code>Content-Range</code> &amp; <code>ETag</code>."
+              );
+            }
+          }
+        }
+      }
+
+      if (mainHeader) {
+        statusEl.textContent = `OK (Z${mainHeader.minZoom}–Z${mainHeader.maxZoom}, ${mainHeader.numAddressedTiles.toLocaleString()} tiles)`;
+        statusEl.className = "status-ok";
+      }
+
+      const finalRbiLayers = style.layers || [];
+      rbiLayerIds = finalRbiLayers.map((l) => l.id);
+
+      const basemapLayers = [];
+      for (const [key, tileUrl] of Object.entries(ESRI_BASEMAPS)) {
+        style.sources[key] = {
+          type: "raster",
+          tiles: [tileUrl],
+          tileSize: 256,
+          attribution: "Tiles &copy; Esri"
+        };
+        basemapLayers.push({
+          id: "basemap-" + key,
+          type: "raster",
+          source: key,
+          layout: { visibility: key === "esri-gray" ? "visible" : "none" }
+        });
+      }
+      style.layers = [...basemapLayers, ...finalRbiLayers];
+
+      map = new maplibregl.Map({
+        container: "map",
+        style: style,
+        center: style.center || [120.5, -2.5],
+        zoom: 6.5,
+        maxZoom: 19,
+        maxTileCacheSize: 1024,
+        maxTileCacheZoomLevels: 20,
+        fadeDuration: 100,
+        renderWorldCopies: false,
+        hash: true,
+        attributionControl: false
+      });
+
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 150, unit: "metric" }), "bottom-left");
+      map.addControl(
+        new maplibregl.AttributionControl({
+          compact: false,
+          customAttribution: "Peta Rupabumi Indonesia (RBI) &copy; Badan Informasi Geospasial (BIG) | PMTiles v3 on GCS"
+        }),
+        "bottom-right"
+      );
+
+      function updateHud() {
+        const z = map.getZoom();
+        const c = map.getCenter();
+        document.getElementById("zoom-val").textContent = z.toFixed(2);
+        document.getElementById("scale-val").textContent = getActiveScale(z);
+        document.getElementById("coord-val").textContent = `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`;
+      }
+
+      updateHud();
+      map.on("load", updateHud);
+      map.on("move", updateHud);
+      map.on("zoom", updateHud);
+
+      document.getElementById("basemap-select").addEventListener("change", (e) => {
+        const selected = e.target.value;
+        for (const key of Object.keys(ESRI_BASEMAPS)) {
+          const lid = "basemap-" + key;
+          if (map.getLayer(lid)) {
+            map.setLayoutProperty(lid, "visibility", key === selected ? "visible" : "none");
+          }
+        }
+      });
+
+      document.getElementById("toggle-rbi").addEventListener("change", (e) => {
+        const vis = e.target.checked ? "visible" : "none";
+        for (const lid of rbiLayerIds) {
+          if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", vis);
+        }
+      });
+
+      map.on("click", (e) => {
+        const feats = map.queryRenderedFeatures(e.point, {
+          layers: rbiLayerIds.filter((id) => map.getLayer(id))
+        });
+        if (!feats.length) return;
+        const top = feats.slice(0, 5).map((f) => {
+          const props = Object.entries(f.properties || {})
+            .filter(([k]) => !k.startsWith("_"))
+            .slice(0, 6)
+            .map(([k, v]) => `<b>${k}</b>: ${v}`)
+            .join("<br/>");
+          return `<div style="margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #e2e8f0;">
+            <div style="font-weight:700;color:#0369a1;">${f.sourceLayer || f.layer.id}</div>
+            <div style="font-size:11px;color:#334155;">${props || "(tanpa atribut teks)"}</div>
+          </div>`;
+        });
+        new maplibregl.Popup({ maxWidth: "300px" })
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="font-size:12px;">${top.join("")}</div>`)
+          .addTo(map);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
