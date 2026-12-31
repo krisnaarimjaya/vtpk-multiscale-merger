@@ -85,4 +85,4 @@ run_viewer.bat
 
 ## License & Data Attribution
 - **Software & Plugin**: Licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
-- **Demo Spatial Data**: Indonesian Topographic Map (*Peta Rupabumi Indonesia / RBI*) displayed in the live demo is © **Badan Informasi Geospasial (BIG)** and used strictly for technical demonstration of cloud-native vector tile publishing. See [docs/CLOUD_DEMO.md](docs/CLOUD_DEMO.md#4-lisensi-perangkat-lunak--atribusi-data-spasial) for full attribution and terms.
+- **Demo Spatial Data**: Indonesian Topographic Map (*Peta Rupabumi Indonesia / RBI*) displayed in the live demo is © **Badan Informasi Geospasial (BIG)** and used strictly for technical demonstration of cloud-native vector tile publishing. See [docs/CLOUD_DEMO.md](docs/CLOUD_DEMO.md#5-lisensi-perangkat-lunak--atribusi-data-spasial) for full attribution and terms.
