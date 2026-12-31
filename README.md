@@ -77,7 +77,7 @@ run_viewer.bat
 
 ## Documentation & Live Demo
 - **Live Demo (GitHub Pages + Google Cloud Storage, 1000K–5K)**: **[https://krisnaarimjaya.github.io/vtpk-multiscale-merger/](https://krisnaarimjaya.github.io/vtpk-multiscale-merger/)**
-- **Cloud Case Study, GCS Cost Estimation (Jakarta `asia-southeast2`) & Data Attribution**: **[docs/STIG_CLOUD_DEMO.md](docs/STIG_CLOUD_DEMO.md)**
+- **Cloud Case Study, GCS Cost Estimation (Jakarta `asia-southeast2`) & Data Attribution**: **[docs/CLOUD_DEMO.md](docs/CLOUD_DEMO.md)**
 - Full walkthrough, disk-saving testing guide, custom scale mapping JSON, and production deployment guide (Nginx / Cloudflare R2 / S3): **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)**
 - Release history: **[CHANGELOG.md](CHANGELOG.md)**
 
@@ -85,4 +85,4 @@ run_viewer.bat
 
 ## License & Data Attribution
 - **Software & Plugin**: Licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
-- **Demo Spatial Data**: Indonesian Topographic Map (*Peta Rupabumi Indonesia / RBI*) displayed in the live demo is © **Badan Informasi Geospasial (BIG)** and used strictly for technical demonstration of cloud-native vector tile publishing. See [docs/STIG_CLOUD_DEMO.md](docs/STIG_CLOUD_DEMO.md#4-lisensi-perangkat-lunak--atribusi-data-spasial) for full attribution and terms.
+- **Demo Spatial Data**: Indonesian Topographic Map (*Peta Rupabumi Indonesia / RBI*) displayed in the live demo is © **Badan Informasi Geospasial (BIG)** and used strictly for technical demonstration of cloud-native vector tile publishing. See [docs/CLOUD_DEMO.md](docs/CLOUD_DEMO.md#4-lisensi-perangkat-lunak--atribusi-data-spasial) for full attribution and terms.
